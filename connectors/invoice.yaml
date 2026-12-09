@@ -1,0 +1,32 @@
+name: invoice
+noun: Invoice
+argument: invoice_id
+vault_role: ap-invoice-match
+tables: invoices, vendors, purchase_orders
+sql: |
+  SELECT i.id AS invoice_id,
+         v.name AS vendor,
+         v.status AS vendor_status,
+         i.po_id AS po_id,
+         i.amount AS amount,
+         p.remaining AS po_remaining,
+         p.description AS description
+  FROM invoices i
+  JOIN vendors v ON v.id = i.vendor_id
+  LEFT JOIN purchase_orders p ON p.id = i.po_id
+fields:
+  - {name: invoice_id, label: Invoice}
+  - {name: vendor, label: Vendor}
+  - {name: vendor_status, label: Status}
+  - {name: po_id, label: Purchase order}
+  - {name: amount, label: Amount}
+  - {name: po_remaining, label: Remaining}
+  - {name: description, label: Description}
+identify:
+  - {name: vendor, type: text}
+  - {name: amount, type: number}
+  - {name: description, type: text}
+decide:
+  - vendor_status
+  - po_id
+  - po_remaining

@@ -1,0 +1,39 @@
+# python -m gateway check --config conf/check.yaml
+# Omit a block, or a field, and the check keeps the gateway environment for it.
+# The lab command with no --config is this file with every field omitted.
+
+spire:
+  socket: /opt/spire/sockets/agent/api.sock
+  trust_domain: syndic.example
+  gateway_id: spiffe://syndic.example/workload/pay-gateway
+  audience: vault.syndic.example
+
+vault:
+  addr: http://vault:8200
+  login_role: pay-gateway
+  record_role: ap-invoice-record
+  record_probe: SELECT id FROM vendors LIMIT 1
+
+ledger:
+  host: postgres
+  port: 5432
+  database: payables
+
+openfga:
+  url: http://openfga:8080
+  # store_id and model_id default to FGA_STORE_ID and FGA_MODEL_ID.
+  tuples: file
+  # tuples: store
+  # expect: none
+  # expect: assertions.yaml
+
+rules:
+  closed:
+    - payroll
+  # The memo publish reads. A missing file skips this check. The string is fixed.
+  canary: /opt/app/corpus/payroll/staff-pay.md
+  tools:
+    - console
+    - search_policy
+    - record_invoice
+    - decision-log

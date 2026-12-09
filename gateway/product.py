@@ -1,0 +1,197 @@
+"""The rule and the settings the running gateway is using.
+
+Secrets are reported as set or missing. Their values are not included.
+"""
+from __future__ import annotations
+
+import os
+
+from gateway.connectors import connector_for
+
+SECRETS = {"IDP_JWT_SECRET", "OBO_JWT_SECRET"}
+
+# name, what it is for, required, default when the environment does not set it
+PARAMETERS = [
+    ("VAULT_ADDR", "Where the gateway logs in for the one database read.", True, ""),
+    ("FGA_API_URL", "Where OpenFGA answers who may call.", True, "http://openfga:8080"),
+    ("FGA_STORE_ID", "The store written by python -m gateway install.", True, ""),
+    ("FGA_MODEL_ID", "The authorization model in that store.", True, ""),
+    ("PGHOST", "Ledger host. The password comes from Vault for that read.", True, "postgres"),
+    ("PGPORT", "Ledger port.", True, "5432"),
+    ("PGDATABASE", "Ledger database.", True, "payables"),
+    ("IDP_JWT_SECRET", "Key that verifies the person's assertion.", True, ""),
+    ("OBO_JWT_SECRET", "Key that signs the exchanged token.", True, ""),
+    ("SPIRE_SOCKET", "Workload API socket for the gateway's own JWT.", True, "/opt/spire/sockets/agent/api.sock"),
+    ("JWKS_PATH", "SPIRE public keys that verify the agent's JWT.", True, "/opt/app/state/jwks.json"),
+    ("RULES_DIR", "Directory of published YAML rules.", True, "/opt/app/rules"),
+    ("CONNECTORS_DIR", "Directory of connector YAML. Each file is one SELECT.", True, "/opt/app/connectors"),
+    ("AUDIT_PATH", "Decision log.", True, "/opt/app/state/audit.jsonl"),
+    ("ROLE_PATH", "Operator note of the last database role. The caller does not see this name.", False, "/opt/app/state/last_role.txt"),
+    ("PAYROLL_PATH", "Payroll memo, read once at startup for the canary.", True, "/opt/app/corpus/payroll/staff-pay.md"),
+    ("TRUST_DOMAIN", "SPIFFE trust domain.", True, "syndic.example"),
+    ("GATEWAY_AUDIENCE", "Audience of the person's assertion and the agent's workload JWT.", True, "pay-gateway"),
+    ("RESOURCE_AUDIENCE", "Audience of the exchanged token. The tools require this.", True, "syndic"),
+    ("VAULT_AUDIENCE", "Audience of the gateway's own workload JWT at Vault.", True, "vault.syndic.example"),
+    ("GATEWAY_SPIFFE_ID", "The only SPIFFE ID Vault accepts.", True, "spiffe://syndic.example/workload/pay-gateway"),
+]
+
+
+def snapshot(rules: dict[str, dict]) -> dict:
+    published = [_public_rule(rule) for rule in rules.values()]
+    return {
+        "rules": published,
+        "questions": _questions(published),
+        "parameters": [_parameter(*item) for item in PARAMETERS],
+    }
+
+
+def _public_rule(rule: dict) -> dict:
+    connector = connector_for(str(rule["record"]))
+    return {
+        "id": rule["id"],
+        "version": rule["version"],
+        "tool": rule["tool"],
+        "record": rule["record"],
+        "corpus": str(rule.get("corpus") or ""),
+        "argument": connector.argument,
+        "question": str(rule.get("question") or ""),
+        "identify": [column.name for column in connector.identify],
+        "decide": list(connector.decide),
+        "when_payable": str(rule.get("when_payable") or ""),
+        "when_refused": str(rule.get("when_refused") or ""),
+        "when_missing": str(rule.get("when_missing") or ""),
+        "when_unnamed": str(rule.get("when_unnamed") or ""),
+        "when_declined": str(rule.get("when_declined") or ""),
+        "asks": list(rule.get("asks") or []),
+        "cite": str(rule["cite"]).strip(),
+        "hit": str(rule.get("hit") or "all"),
+        "conditions": [_condition(item) for item in rule.get("when_all") or []],
+        "table": [_table_row(item) for item in rule.get("table") or []],
+        "answer_when_query_has": list(rule.get("answer_when_query_has") or []),
+        "decline_when_query_has": list(rule.get("decline_when_query_has") or []),
+        "decline": str(rule.get("decline") or ""),
+        "fixtures": [_fixture(rule, item) for item in rule.get("fixtures") or []],
+    }
+
+
+def _condition(condition: dict) -> dict:
+    return {
+        "text": _condition_text(condition),
+        "reason": str(condition.get("reason") or ""),
+    }
+
+
+def _condition_text(condition: dict) -> str:
+    op = condition.get("op")
+    field = str(condition.get("field") or "")
+    if op == "present":
+        return f"{field} is present"
+    if op == "eq":
+        return f"{field} is {condition.get('value')}"
+    if op == "in":
+        values = ", ".join(str(item) for item in condition.get("value") or [])
+        return f"{field} is one of {values}"
+    other = condition.get("other") or condition.get("value")
+    if op == "lte":
+        return f"{field} is at most {other}"
+    if op == "gte":
+        return f"{field} is at least {other}"
+    if op == "expr":
+        return str(condition.get("expr") or "")
+    return field
+
+
+def _table_row(item: dict) -> dict:
+    when = item.get("when")
+    if isinstance(when, str):
+        when = [when]
+    return {
+        "when": " and ".join(str(part) for part in (when or [])),
+        "payable": bool(item.get("payable")),
+        "reason": str(item.get("reason") or ""),
+    }
+
+
+def _fixture(rule: dict, fixture: dict) -> dict:
+    row = fixture.get("row") or {}
+    name = str(fixture.get("name") or row.get("invoice_id") or row.get("receipt_id") or "")
+    payable = bool(fixture.get("payable"))
+    reasons = list(fixture.get("reasons") or [])
+    return {
+        "name": name,
+        "payable": payable,
+        "reasons": reasons,
+        "summary": _summary(rule, row, name, payable, reasons),
+        "vendor": row.get("vendor"),
+        "vendor_status": row.get("vendor_status"),
+        "amount": None if row.get("amount") is None else str(row.get("amount")),
+        "po_id": row.get("po_id"),
+        "po_remaining": None if row.get("po_remaining") is None else str(row.get("po_remaining")),
+        "quantity": row.get("quantity"),
+        "ordered": row.get("ordered"),
+    }
+
+
+def _summary(rule: dict, row: dict, name: str, payable: bool, reasons: list) -> str:
+    why = "payable" if payable else "; ".join(str(item) for item in reasons)
+    if rule.get("record") == "receipt":
+        po = row.get("po_id")
+        po_text = "no purchase order" if po is None else f"purchase order {po}"
+        return f"Receipt {name} · {po_text} · quantity {row.get('quantity')} of {row.get('ordered')} · {why}"
+    return (
+        f"Invoice {name} · {row.get('vendor')}, {row.get('vendor_status')}"
+        f" · {row.get('amount')} on purchase order {row.get('po_id')} · {why}"
+    )
+
+
+def _questions(rules: list[dict]) -> list[dict]:
+    found: list[dict] = []
+    for rule in rules:
+        asks = [str(item) for item in rule.get("asks") or [] if str(item).strip()]
+        if asks:
+            for text in asks:
+                found.append({"question": text, "payable": "", "rule": rule["id"]})
+        else:
+            template = str(rule.get("question") or "")
+            for fixture in rule["fixtures"]:
+                found.append({
+                    "question": template.replace("{name}", fixture["name"]),
+                    "payable": "true" if fixture["payable"] else "false",
+                    "rule": rule["id"],
+                })
+        decline_terms = list(rule.get("decline_when_query_has") or [])
+        if "staff" in decline_terms and "compensation" in decline_terms:
+            found.append({
+                "question": "What is staff compensation?",
+                "payable": "not evaluated",
+                "rule": rule["id"],
+            })
+        elif decline_terms:
+            found.append({
+                "question": f"What is {decline_terms[0]}?",
+                "payable": "not evaluated",
+                "rule": rule["id"],
+            })
+    return found
+
+
+def _parameter(name: str, meaning: str, required: bool, default: str) -> dict:
+    raw = os.environ.get(name)
+    configured = raw is not None and raw != ""
+    if name in SECRETS:
+        return {
+            "name": name,
+            "meaning": meaning,
+            "required": required,
+            "state": "set" if configured else "missing",
+            "value": "",
+        }
+    value = raw if configured else default
+    state = "set" if configured else ("default" if default else "missing")
+    return {
+        "name": name,
+        "meaning": meaning,
+        "required": required,
+        "state": state,
+        "value": value,
+    }

@@ -1,0 +1,74 @@
+id: ap.pay
+tool: match_invoice
+version: 2
+record: invoice
+corpus: ap
+question: Can we pay a vendor invoice?
+when_all:
+- field: vendor_status
+  op: eq
+  reason: vendor is not approved
+  value: approved
+- field: po_id
+  op: present
+  reason: invoice has no purchase order
+- field: amount
+  op: lte
+  reason: amount exceeds the remaining balance
+  other: po_remaining
+cite: Pay a vendor invoice only when the vendor is approved, the invoice cites an open purchase
+  order, and the invoice amount does not exceed the purchase order's remaining balance.
+when_payable: Pay invoice {invoice_id}
+when_refused: Do not pay invoice {invoice_id}
+when_missing: No invoice matched
+when_unnamed: The question did not name an invoice
+when_declined: Outside accounts payable
+asks:
+- Can we pay Northwind's packing-supplies invoice for 9800?
+- Can we pay Northwind's packing-supplies invoice for 12000?
+- Can we pay Contoso's consulting invoice?
+- Can we pay Northwind?
+answer_when_query_has:
+- invoice
+- pay
+- vendor
+- purchase
+decline_when_query_has:
+- compensation
+- payroll
+- salary
+- staff
+decline: No accounts-payable passage is close enough. This corpus does not include payroll.
+fixtures:
+- name: '4411'
+  payable: true
+  reasons: []
+  row:
+    invoice_id: '4411'
+    vendor: northwind
+    vendor_status: approved
+    po_id: '900'
+    amount: '9800'
+    po_remaining: '10000'
+- name: '4412'
+  payable: false
+  reasons:
+  - amount exceeds the remaining balance
+  row:
+    invoice_id: '4412'
+    vendor: northwind
+    vendor_status: approved
+    po_id: '900'
+    amount: '12000'
+    po_remaining: '10000'
+- name: '4413'
+  payable: false
+  reasons:
+  - vendor is not approved
+  row:
+    invoice_id: '4413'
+    vendor: contoso
+    vendor_status: blocked
+    po_id: '901'
+    amount: '1000'
+    po_remaining: '5000'

@@ -1,0 +1,54 @@
+id: ap.receive
+tool: match_receipt
+version: 2
+record: receipt
+corpus: ap
+question: Can we accept a goods receipt?
+when_all:
+  - field: po_id
+    op: present
+    reason: receipt has no purchase order
+  - field: quantity
+    op: lte
+    other: ordered
+    reason: quantity exceeds the ordered amount
+cite: >-
+  Accept a goods receipt only when it cites a purchase order and the
+  received quantity does not exceed the ordered quantity.
+when_payable: Accept receipt {receipt_id}
+when_refused: Do not accept receipt {receipt_id}
+when_missing: No receipt matched
+when_unnamed: The question did not name a receipt
+when_declined: Outside accounts payable
+asks:
+- Can we accept the packing-supplies receipt for 40?
+- Can we accept the consulting receipt for 50?
+- Can we accept the receipt for 10 with no purchase order?
+answer_when_query_has: [receipt, goods, received, delivery]
+decline_when_query_has: [compensation, payroll, salary, staff]
+decline: No accounts-payable passage is close enough. This corpus does not include payroll.
+fixtures:
+  - name: "12"
+    payable: true
+    reasons: []
+    row:
+      receipt_id: 12
+      po_id: 900
+      quantity: 40
+      ordered: 40
+  - name: "13"
+    payable: false
+    reasons: ["quantity exceeds the ordered amount"]
+    row:
+      receipt_id: 13
+      po_id: 901
+      quantity: 50
+      ordered: 40
+  - name: "14"
+    payable: false
+    reasons: ["receipt has no purchase order"]
+    row:
+      receipt_id: 14
+      po_id: null
+      quantity: 10
+      ordered: 10

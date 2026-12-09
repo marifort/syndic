@@ -1,0 +1,25 @@
+name: receipt
+noun: Receipt
+argument: receipt_id
+vault_role: ap-receipt-match
+tables: receipts, purchase_orders
+sql: |
+  SELECT r.id AS receipt_id,
+         r.po_id AS po_id,
+         r.quantity AS quantity,
+         r.ordered AS ordered,
+         p.description AS description
+  FROM receipts r
+  LEFT JOIN purchase_orders p ON p.id = r.po_id
+fields:
+  - {name: receipt_id, label: Receipt}
+  - {name: po_id, label: Purchase order}
+  - {name: quantity, label: Quantity}
+  - {name: ordered, label: Ordered}
+  - {name: description, label: Description}
+identify:
+  - {name: quantity, type: number}
+  - {name: description, type: text}
+decide:
+  - po_id
+  - ordered

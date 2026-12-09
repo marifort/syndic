@@ -1,0 +1,10 @@
+.git
+.state
+.env
+**/__pycache__
+**/*.pyc
+docs
+history
+policy/openfga/*
+policy/drafts
+model/proposed.json

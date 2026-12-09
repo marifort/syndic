@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.1",
+  "type_definitions": [
+    {"type": "user"},
+    {"type": "agent"},
+    {
+      "type": "group",
+      "relations": {"member": {"this": {}}},
+      "metadata": {
+        "relations": {
+          "member": {"directly_related_user_types": [{"type": "user"}]}
+        }
+      }
+    },
+    {
+      "type": "tool",
+      "relations": {
+        "allowed_group": {"this": {}},
+        "executor": {"this": {}},
+        "asker": {
+          "tupleToUserset": {
+            "tupleset": {"relation": "allowed_group"},
+            "computedUserset": {"relation": "member"}
+          }
+        }
+      },
+      "metadata": {
+        "relations": {
+          "allowed_group": {"directly_related_user_types": [{"type": "group"}]},
+          "executor": {"directly_related_user_types": [{"type": "agent"}]},
+          "asker": {"directly_related_user_types": []}
+        }
+      }
+    },
+    {
+      "type": "corpus",
+      "relations": {
+        "reader_group": {"this": {}},
+        "reader_agent": {"this": {}},
+        "reader": {
+          "tupleToUserset": {
+            "tupleset": {"relation": "reader_group"},
+            "computedUserset": {"relation": "member"}
+          }
+        }
+      },
+      "metadata": {
+        "relations": {
+          "reader_group": {"directly_related_user_types": [{"type": "group"}]},
+          "reader_agent": {"directly_related_user_types": [{"type": "agent"}]},
+          "reader": {"directly_related_user_types": []}
+        }
+      }
+    }
+  ]
+}

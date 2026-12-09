@@ -1,0 +1,229 @@
+# Lab stack. The product is the `syndic` image: `gateway` on :9090.
+# `demo` is Ask, Record, and Decisions on :8787. Vault, SPIRE, OpenFGA, and Postgres are this lab.
+
+name: syndic
+
+services:
+  spire-server:
+    image: ghcr.io/spiffe/spire-server:1.15.3
+    user: "0:0"
+    command: ["-config", "/opt/spire/conf/server.conf"]
+    volumes:
+      - ./conf/server.conf:/opt/spire/conf/server.conf:ro
+      - server-data:/opt/spire/data/server
+      - server-sock:/opt/spire/sockets/server
+    healthcheck:
+      test: ["CMD", "/opt/spire/bin/spire-server", "healthcheck", "-socketPath", "/opt/spire/sockets/server/api.sock"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  spire-agent:
+    image: ghcr.io/spiffe/spire-agent:1.15.3
+    command: ["-config", "/opt/spire/conf/agent.conf", "-joinToken", "${JOIN_TOKEN:-run-scripts-bootstrap.sh}"]
+    depends_on:
+      spire-server:
+        condition: service_healthy
+    volumes:
+      - ./conf/agent.conf:/opt/spire/conf/agent.conf:ro
+      - ./.state/bootstrap:/opt/spire/bootstrap:ro
+      - agent-data:/opt/spire/data/agent
+      - agent-sock:/opt/spire/sockets/agent
+    healthcheck:
+      test: ["CMD", "/opt/spire/bin/spire-agent", "healthcheck", "-socketPath", "/opt/spire/sockets/agent/api.sock"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_USER: payables
+      POSTGRES_PASSWORD: payables-lab
+      POSTGRES_DB: payables
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payables -d payables"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  vault:
+    image: hashicorp/vault:1.17.6
+    ports:
+      - "8211:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "root"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+      VAULT_ADDR: "http://127.0.0.1:8200"
+    cap_add:
+      - IPC_LOCK
+    command: server -dev -dev-root-token-id=root -dev-listen-address=0.0.0.0:8200
+    healthcheck:
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  openfga:
+    image: openfga/openfga:v1.8.13
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["/openfga migrate && exec /openfga run"]
+    environment:
+      OPENFGA_DATASTORE_ENGINE: sqlite
+      OPENFGA_DATASTORE_URI: "file:/opt/openfga/datastore.db?_fk=1"
+      OPENFGA_PLAYGROUND_ENABLED: "false"
+    volumes:
+      - ./policy/openfga:/opt/openfga
+    ports:
+      - "8090:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/grpc_health_probe", "-addr=0.0.0.0:8081"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  gateway:
+    image: syndic
+    build: .
+    user: "1003:1003"
+    pid: "service:spire-agent"
+    command: ["gateway"]
+    env_file: .state/fga.env
+    environment:
+      PYTHONPATH: /opt/app
+      SPIRE_SOCKET: /opt/spire/sockets/agent/api.sock
+      VAULT_ADDR: http://vault:8200
+      FGA_API_URL: http://openfga:8080
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: payables
+      IDP_JWT_SECRET: syndic-idp-hmac-key-not-for-production-use
+      OBO_JWT_SECRET: syndic-obo-hmac-key-not-for-production-use
+      AUDIT_PATH: /opt/app/state/audit.jsonl
+      ROLE_PATH: /opt/app/state/last_role.txt
+      JWKS_PATH: /opt/app/state/jwks.json
+      RULES_DIR: /opt/app/rules
+      CONNECTORS_DIR: /opt/app/connectors
+      POLICY_DIR: /opt/app/policy
+      PAYROLL_PATH: /opt/app/corpus/payroll/staff-pay.md
+      TRUST_DOMAIN: syndic.example
+      GATEWAY_AUDIENCE: pay-gateway
+      RESOURCE_AUDIENCE: syndic
+      VAULT_AUDIENCE: vault.syndic.example
+      GATEWAY_SPIFFE_ID: spiffe://syndic.example/workload/pay-gateway
+    volumes:
+      - ./gateway:/opt/app/gateway:ro
+      - ./rules:/opt/app/rules:ro
+      - ./connectors:/opt/app/connectors:ro
+      - ./policy:/opt/app/policy:ro
+      - ./corpus:/opt/app/corpus:ro
+      - ./conf:/opt/app/conf:ro
+      - ./.state:/opt/app/state
+      - agent-sock:/opt/spire/sockets/agent
+    depends_on:
+      spire-agent:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      openfga:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9090/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  web:
+    image: syndic
+    build: .
+    user: "1001:1001"
+    pid: "service:spire-agent"
+    command: ["demo"]
+    ports:
+      - "8787:8787"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      PYTHONPATH: /opt/app
+      SPIRE_SOCKET: /opt/spire/sockets/agent/api.sock
+      GATEWAY_URL: http://gateway:9090
+      PUBLISH_URL: http://publish:8789
+      IDP_JWT_SECRET: syndic-idp-hmac-key-not-for-production-use
+      GATEWAY_AUDIENCE: pay-gateway
+      RESOURCE_AUDIENCE: syndic
+      WEB_ROOT: /opt/app/web
+      RULES_DIR: /opt/app/rules
+      CONNECTORS_DIR: /opt/app/connectors
+      POLICY_DIR: /opt/app/policy
+      DECISIONS_PATH: /opt/app/state/decisions.jsonl
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_CHAT_MODEL: qwen2.5:7b
+      VAULT_RECORD_ROLE: ap-invoice-record
+    volumes:
+      - ./gateway:/opt/app/gateway:ro
+      - ./rules:/opt/app/rules:ro
+      - ./connectors:/opt/app/connectors:ro
+      - ./policy:/opt/app/policy:ro
+      - ./web:/opt/app/web:ro
+      - ./.state:/opt/app/state
+      - agent-sock:/opt/spire/sockets/agent
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  publish:
+    image: syndic
+    user: "0:0"
+    command: ["publish"]
+    ports:
+      - "8789:8789"
+    env_file: .state/fga.env
+    environment:
+      PYTHONPATH: /opt/app
+      GATEWAY_URL: http://gateway:9090
+      WEB_URL: http://web:8787
+      FGA_API_URL: http://openfga:8080
+      RULES_DIR: /opt/app/rules
+      CONNECTORS_DIR: /opt/app/connectors
+      POLICY_DIR: /opt/app/policy
+      HISTORY_DIR: /opt/app/history
+      FGA_MODEL_PATH: /opt/app/model/authorization-model.json
+      PROPOSED_MODEL_PATH: /opt/app/model/proposed.json
+      PAYROLL_PATH: /opt/app/corpus/payroll/staff-pay.md
+      WEB_ROOT: /opt/app/web/publish
+    volumes:
+      - ./gateway:/opt/app/gateway:ro
+      - ./rules:/opt/app/rules
+      - ./connectors:/opt/app/connectors:ro
+      - ./policy:/opt/app/policy
+      - ./history:/opt/app/history
+      - ./model:/opt/app/model
+      - ./web:/opt/app/web:ro
+      - ./corpus:/opt/app/corpus:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+      openfga:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8789/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  server-data:
+  server-sock:
+  agent-data:
+  agent-sock:

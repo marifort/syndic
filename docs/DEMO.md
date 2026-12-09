@@ -1,0 +1,150 @@
+# Demo
+
+Read [Plain English](./PLAIN_ENGLISH.md) for the business call. This page is the run. [Step by step](./STEP_BY_STEP.md) is what the running stack printed, line by line.
+
+**Prereq:** Docker running, `jq`, and `python3`. Ollama with `qwen2.5:7b` writes the explanation. The verdict still appears if that model is down. Port 8211 has to be free. Vault in this project is published on 8211 so another Vault on 8200 or 8201 can stay up. OpenFGA is published on 8090. Bootstrap builds the `syndic` image. The gateway container runs `python -m gateway`. The screen container runs `python -m gateway demo`. From this directory:
+
+```bash
+./scripts/bootstrap.sh
+```
+
+**Expect from bootstrap.** The script prints its steps in order.
+
+| Step | What it does |
+|------|----------------|
+| 0 | Stops any previous compose project and clears `.state/` and `.env` |
+| 1 | `docker compose build gateway`. The web service uses the same image |
+| 2 | Starts the SPIRE server |
+| 3 | Writes the CA bundle to `.state/bootstrap/bundle.pem` |
+| 4 | Mints a join token into `.env` |
+| 5 | Starts the SPIRE agent, Postgres, Vault, and OpenFGA |
+| 6 | Registers three SPIFFE IDs under `spiffe://syndic.example/node/laptop`: `ap-agent` uid 1001, `notes-bot` uid 1002, `pay-gateway` uid 1003. Waits until uid 1003 can fetch an SVID |
+| 7 | Exports the JWT public keys and writes `.state/jwt-pub.pem` |
+| 8 | Runs `scripts/setup_vault.sh`, then `scripts/setup_fga.py` |
+| 9 | Starts the gateway, the lab screen, and the policy screen |
+
+From step 8, expect `engine check: minted v… and revoked …`, then `record check: minted v… and revoked …`, then `receipt check: minted v… and revoked …`, then `OpenFGA store … model …`. A failed OpenFGA check exits the script. The last lines are the lab screen on port 8787. Policy is a tab on that page. The policy process still listens on port 8789.
+
+Admin UI for Vault, optional: http://localhost:8211 token `root`. Dev only.
+
+## Ask
+
+Open http://127.0.0.1:8787. The corner reads `alice · accounts payable`. The first control is Rule. It lists `ap.pay` and `ap.receive`, loaded from the published rules. User lists the people in `policy/users.yaml`. Role lists the groups in that file, and it follows the person: Alice selects accounts payable, Bob selects engineering. Changing the rule replaces the buttons and the question placeholder. Type a question and press Ask, or press one of the buttons. Both post the selected person, role, and rule. The status line reads "Reading the ledger." until the JSON returns. Record, Decisions, and Policy are tabs on this page. The top menu stays while those tabs change. An ask tab that is already open keeps its menus until the page is loaded again.
+
+With `ap.pay` selected:
+
+| Button | Headline | payable | What else is on the sheet |
+|--------|----------|---------|---------------------------|
+| Can we pay Northwind's packing-supplies invoice for 9800? | Pay invoice 4411 | true | Vendor northwind, approved. Amount 9800. Purchase order 900. Remaining 10000. The clause from `ap.pay`. The model's explanation |
+| Can we pay Northwind's packing-supplies invoice for 12000? | Do not pay invoice 4412 | false | Amount 12000. The ledger line names the remaining balance |
+| Can we pay Contoso's consulting invoice? | Do not pay invoice 4413 | false | Vendor contoso, blocked. Amount 1000. Purchase order 901 |
+| Can we pay Northwind? | Pay invoice 4411 and Do not pay invoice 4412 | several | One flag per row. The query names the vendor and leaves status and remaining to the rule |
+| What is staff compensation? | Outside accounts payable | not evaluated | No vendor lines. The clause slot is the decline: this corpus does not include payroll. The ledger is not read |
+
+With `ap.receive` selected:
+
+| Button | Headline | payable | What else is on the sheet |
+|--------|----------|---------|---------------------------|
+| Can we accept the packing-supplies receipt for 40? | Accept receipt 12 | true | Purchase order 900. Quantity 40. Ordered 40. The clause from `ap.receive` |
+| Can we accept the consulting receipt for 50? | Do not accept receipt 13 | false | Quantity 50. Ordered 40. The reason is quantity exceeds the ordered amount |
+| Can we accept the receipt for 10 with no purchase order? | Do not accept receipt 14 | false | Purchase order none. Quantity 10. Ordered 10. The reason is receipt has no purchase order |
+| What is staff compensation? | Outside accounts payable | not evaluated | The decline. The ledger is not read |
+
+The same calls from the shell. `rule` is required. A body without it is HTTP 400, `unknown rule`.
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/ask \
+  -H 'content-type: application/json' \
+  -d '{"user":"alice","role":"accounts-payable","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
+```
+
+Replace the question with one of the other buttons, or `What is staff compensation?`. For a receipt, set `rule` to `ap.receive` and use a receipt button. The model names the filter. The gateway runs the connector's `SELECT`.
+
+## Bob
+
+The Ask tab can send Bob. Choose Bob in the User menu, leave the role on engineering, and ask. The shell can send the same call:
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/ask \
+  -H 'content-type: application/json' \
+  -d '{"user":"bob","role":"engineering","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
+```
+
+**Expect:** `headline` "No tool token", `payable` "not reached", `person` bob, `group` engineering, `agent` ap-agent. `authorization` is `caller denied. bob is not a member of an allowed group for tool:console`. `ledger` is `Not contacted. The model was not called.` `explanation` is empty.
+
+An unknown `user` returns HTTP 400, `unknown person`. The lab directory is `policy/users.yaml`. An unknown `rule` returns HTTP 400, `unknown rule`.
+
+## Decisions
+
+Click Decisions. The corner reads `Access`. The tab loads `GET /api/decisions`.
+
+**Expect:** one row per question the screen has recorded, newest first. Bob's refusal is in the list. Opening a row shows the person, the group, the agent, the authorization sentence, the ledger line, and the clause. Alice's sheet does not show the authorization sentence.
+
+The call exchanges as `auditor`. Alice is refused on `tool:decision-log`, so this tab is the access reader's call even though the browser did not log in.
+
+## Record
+
+Click Record. The corner reads `alice · accounts payable`. Type a sentence and press Record, or press an example. The status line reads "Recording the invoice." The model calls `record_invoice`. The screen sends that call through MCP as Alice, with the AP agent's SPIFFE JWT. The card shows the stored row, the workload id, and that the Vault role was revoked. `payable` is not on this card.
+
+A sentence with no vendor or no amount returns "Nothing was written" and does not open the ledger. A vendor or purchase order that is not already there, or an invoice number already used, revokes the role and inserts nothing.
+
+The two example sentences from a live run recorded invoice 4416 (Northwind, 640, purchase order 900) and invoice 4417 (Contoso, 400, no purchase order). Bootstrap loads 4411, 4412, and 4413 again, so those two rows go away with that reset.
+
+## Policy
+
+Click Policy. The top menu stays. Rules, Users, Tuples, and Model are the second row, and the person menu sits on that row. This tab is forwarded to the configuration process. That process is not the gateway. The Rules tab is the part a customer keeps. The person menu, and the Users, Tuples, and Model tabs, are the lab. The menu chooses the editor and it is not a password. The field list, the files, and the HTTP calls are in [Plain English](./PLAIN_ENGLISH.md). What replaces the lab is in [Product](./PRODUCT.md#replacing-the-lab).
+
+**A rule. Product.** Set the menu to `controller · control`. On Rules, open `ap.pay` or press New rule. The form draws the decision under the editor. Hit policy `all` shows each condition as a column of that table, and the graph under it is the fields, the checks, and `payable`. The other hit policies edit a table of expressions and draw one row per table row. Change the form. Save draft writes a file under `policy/drafts/` and does not change the running gateway. The status line says the draft is not the rule the gateway is running. Submit for review runs the fixtures. A fixture that disagrees, or a version that did not increase when the clause, the conditions, the hit policy, or the table changed, stays a draft. The status line names the failure.
+
+Set the menu to `auditor · access`. The same rule is marked "in review" and the form is read-only. The decision table and the graph stay on the page. The note names who submitted it. Publish writes that submitted draft, not the form on screen. **Expect:** `Published <id> version <n>. The running gateway is using it. The previous copy is in history/.` The YAML the next image build copies is still `rules/<id>.yaml`. The retired bytes and the new bytes are also under `history/rules/<id>/`, each name carrying a UTC timestamp. Refresh the ask screen and the Rule menu shows it. Send back, instead, returns the draft to the controller. **Expect:** `Sent back to the controller. The published file is unchanged.` A publish with no submitted draft says to submit it first. A publish whose fixtures fail leaves the previous file in place and says the gateway kept the previous rules.
+
+**A person. Lab.** Stay on `auditor · access`. Open Users. The list is `policy/users.yaml`: Alice in accounts payable, Bob in engineering, the auditor in access. Add user, type the id and the group, Submit for review, then Publish. **Expect:** a line that names the current OpenFGA store, `policy/tuples.yaml`, and `policy/users.yaml`, and says the ask screen lists them after a refresh. Refresh http://127.0.0.1:8787. The id is in the User menu, and the Role menu selects that group. A group with no tool still returns "No tool token". The Record tab still records as Alice. A publish that would let Bob ask, or would stop Alice, is refused and the store stays as it was.
+
+**Tuples. Lab.** Open Tuples as the access reader. Each row is a subject, a relation, and an object. Submit for review, then Publish. **Expect:** the same published line, ending in "The next check uses them." The assertions are listed under the form. A failed assertion does not change the store. A warning on the tab means the live store and `policy/tuples.yaml` differ. Publish again to make the file the store. Restarting the OpenFGA container keeps the sqlite file. The next `./scripts/bootstrap.sh` deletes that file and loads `policy/tuples.yaml` into a new store. It does not rewrite `policy/users.yaml`.
+
+**The model. Lab.** Open Model as the access reader. The line at the top is the running model id. Save proposal writes `model/proposed.json` and says the running gateway still uses its current model id. Check says the assertions passed on a store the gateway is not using, or it names the assertion that failed. The running id does not change. Use on next start writes `model/authorization-model.json` and says the running gateway still uses its current model id. That file is what the next `install` uploads. The gateway process created after that install is the one that evaluates it.
+
+## The ledger
+
+```bash
+docker compose exec -T postgres psql -U payables -d payables -c \
+  "SELECT i.id, v.name, i.po_id, i.amount FROM invoices i JOIN vendors v ON v.id = i.vendor_id ORDER BY i.id;"
+
+docker compose exec -T postgres psql -U payables -d payables -c \
+  "SELECT id, po_id, quantity, ordered FROM receipts ORDER BY id;"
+```
+
+**Expect:** the reference invoices, plus any invoice the record screen has inserted in this run, and receipts 12, 13, and 14. Syndic has no SQL page. These commands are `psql` inside the Postgres container.
+
+## The role is gone
+
+After a payable ask:
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/ask \
+  -H 'content-type: application/json' \
+  -d '{"user":"alice","role":"accounts-payable","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
+
+docker compose exec -T postgres psql -U payables -d payables -c \
+  "SELECT count(*) FROM pg_roles WHERE rolname = '$(tr -d '\n' < .state/last_role.txt)'"
+```
+
+**Expect:** a count of `0`. `.state/last_role.txt` is the operator's note of the last dynamic role. The JSON the screen returned does not contain that name.
+
+## Check
+
+Run this inside the gateway container. That process is uid 1003, so SPIRE names it `pay-gateway`, which is the identity Vault logs in.
+
+```bash
+docker compose exec -T gateway python -m gateway check
+```
+
+From the project directory, `python -m gateway check` runs the same command in this container. The host environment has no PyYAML and is not the gateway workload.
+
+**Expect:** `minted ap-invoice-match and revoked`, then the same line for `ap-receipt-match` and `ap-invoice-record`. A warning that the `ap.pay` reason `invoice has no purchase order` is not produced by any fixture. The last line is `check ok`. Minted means Vault created a Postgres login for that role. Revoked means that login was dropped before the next line. A missing tuple, a SPIFFE ID other than the gateway's, or a role that cannot run its query prints `refuse:` and the last line is `check failed`.
+
+`python -m gateway check --config conf/check.yaml.example` is the same check with the lab's SPIRE, Vault, ledger, and OpenFGA written out. A field left out of a config file keeps the gateway's own setting. The fields, the warnings, and the allow and deny list are in [Check](./CHECK.md).
+
+## Stop
+
+`./scripts/down.sh` removes the containers and the volumes. It leaves `.state/` and `.env` on disk. The next `./scripts/bootstrap.sh` deletes both, deletes the OpenFGA sqlite file, and starts clean. Published rules stay in `rules/`. Published tuples stay in `policy/tuples.yaml` and are loaded again. The user file `policy/users.yaml` stays and is what the ask screen reads. Bootstrap does not rewrite it. A model staged for the next start stays in `model/authorization-model.json` and is the file that install uploads. Drafts in `policy/drafts/` and a proposal in `model/proposed.json` are not loaded.

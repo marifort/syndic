@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syndic</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="bar">
+      <div class="brand">Syndic</div>
+      <div class="tabs" role="tablist" aria-label="Screen">
+        <button type="button" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="true">Ask</button>
+        <button type="button" role="tab" id="tab-record" aria-controls="panel-record" aria-selected="false">Record</button>
+        <button type="button" role="tab" id="tab-log" aria-controls="panel-log" aria-selected="false">Decisions</button>
+        <button type="button" role="tab" id="tab-policy" aria-controls="panel-policy" aria-selected="false">Policy</button>
+        <button type="button" role="tab" id="tab-product" aria-controls="panel-product" aria-selected="false">Product</button>
+      </div>
+      <div class="who" id="who">alice · accounts payable</div>
+    </header>
+
+    <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask">
+      <form id="ask-form" class="ask-form">
+        <div class="caller">
+          <label class="field" for="rule">Rule
+            <select id="rule" name="rule"></select>
+          </label>
+          <label class="field" for="user">User
+            <select id="user" name="user">
+              <option value="alice" selected>alice</option>
+              <option value="bob">bob</option>
+            </select>
+          </label>
+          <label class="field" for="role">Role
+            <select id="role" name="role">
+              <option value="accounts-payable" selected>accounts payable</option>
+              <option value="engineering">engineering</option>
+              <option value="access">access</option>
+            </select>
+          </label>
+        </div>
+        <label class="kicker" for="question">Question</label>
+        <div class="ask-row">
+          <input id="question" name="question" type="text" maxlength="500" autocomplete="off" placeholder="Can we pay Northwind's packing-supplies invoice for 9800?" required>
+          <button type="submit" id="ask-submit">Ask</button>
+        </div>
+      </form>
+      <p class="kicker" id="q-label">From the rule</p>
+      <div class="prompts" id="prompts" role="group" aria-labelledby="q-label"></div>
+      <p class="status" id="status" hidden></p>
+      <div id="thread" class="thread" aria-live="polite"></div>
+    </div>
+
+    <div id="panel-record" role="tabpanel" aria-labelledby="tab-record" hidden>
+      <form id="record-form" class="ask-form">
+        <label class="kicker" for="prompt">Prompt</label>
+        <textarea id="prompt" name="prompt" maxlength="500" rows="3" required placeholder="Record invoice 4416 for Northwind, 640 dollars, purchase order 900."></textarea>
+        <div class="ask-row">
+          <button type="submit" id="record-submit">Record</button>
+        </div>
+      </form>
+      <p class="quiet intro">The model fills in the invoice. The gateway writes the row through MCP, as the AP agent, with a Vault credential it revokes before the answer returns. This screen does not pay the invoice.</p>
+      <p class="kicker" id="ex-label">Examples</p>
+      <div class="prompts" id="record-prompts" role="group" aria-labelledby="ex-label">
+        <button type="button" data-prompt="Record invoice 4416 for Northwind, 640 dollars, purchase order 900.">Record invoice 4416 for Northwind, 640 dollars, purchase order 900.</button>
+        <button type="button" data-prompt="Add an invoice for Contoso for 400 dollars with no purchase order.">Add an invoice for Contoso for 400 dollars with no purchase order.</button>
+      </div>
+      <p class="status" id="record-status" hidden></p>
+      <div id="record-thread" class="thread" aria-live="polite"></div>
+    </div>
+
+    <div id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+        <div class="log-head" aria-hidden="true">
+        <span>Person</span>
+        <span>Role</span>
+        <span>Question</span>
+        <span>payable</span>
+      </div>
+      <div class="log" id="log" role="group" aria-label="Decisions"></div>
+      <p class="status" id="log-status" hidden></p>
+      <article class="sheet" id="detail" hidden>
+        <div class="verdict">
+          <p class="headline" id="detail-headline"></p>
+          <p class="flag">payable <span id="detail-payable"></span></p>
+        </div>
+        <dl class="facts" id="detail-facts"></dl>
+        <div id="detail-hops"></div>
+      </article>
+    </div>
+
+    <div id="panel-policy" role="tabpanel" aria-labelledby="tab-policy" hidden>
+      <iframe id="policy-frame" class="policy-frame" title="Policy"></iframe>
+    </div>
+
+    <div id="panel-product" role="tabpanel" aria-labelledby="tab-product" hidden>
+      <p class="status" id="product-status">Loading the rule and the parameters.</p>
+      <div id="product-body" hidden>
+        <p class="kicker">Published rules</p>
+        <div id="rules"></div>
+        <p class="kicker product-gap">Parameters this gateway is using</p>
+        <div class="param-head" aria-hidden="true">
+          <span>Name</span>
+          <span>What it is for</span>
+          <span>Value</span>
+        </div>
+        <div id="parameters"></div>
+      </div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+# Syndic
+
+Alice asks whether an invoice can be paid, or whether a goods receipt can be accepted. The screen shows the verdict, the ledger row, and the clause from the rule she selected. The model writes the explanation. The gateway holds the credential.
+
+Syndic is the door in front of that agent. It is for an access team that will allow the question only when they can see who asked, which program called, which written rule applied, and that the database password was gone before the answer came back. If that door is missing, the agent project stays in review: either the clerk keeps doing the check by hand, or the agent is given a database login that outlives the question and a log that cannot explain the answer. Paying the vendor stays with the ERP. The longer version is in [Product](docs/PRODUCT.md).
+
+Accounts payable is two rules. `rules/ap.pay.yaml` pays an invoice. `rules/ap.receive.yaml` accepts a goods receipt. The ask screen has a Rule control, and the question is sent with that rule id. The question names a vendor, an amount, a description, or a quantity. The model turns that into a filter. The connector file holds the `SELECT`. The gateway attaches the filter, reads each matching row, and the rule sets `payable` once per row. OpenFGA decides who may call a tool and who may read a corpus. A program may exchange a token only when it has an executor tuple on `tool:console`. SPIRE names the program. Vault mints the database role for that connector's one read, and the gateway revokes it before the result returns. The caller cannot send SQL.
+
+The product, who it is for, and what ships in the image are in [Product](docs/PRODUCT.md). The questions it answers are in [Use cases](docs/USE_CASES.md). The lab call is drawn in [Plain English](docs/PLAIN_ENGLISH.md). The lines from a live ask are in [Step by step](docs/STEP_BY_STEP.md). The commands are in [Demo](docs/DEMO.md). The operator check is in [Check](docs/CHECK.md).
+
+## Image
+
+The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is how a controller publishes the file the gateway runs. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variables they expect are in `conf/gateway.env.example`. What stays open, and what is a commercial fitting, is in [Product](docs/PRODUCT.md#open-source-and-commercial).
+
+The lab runs that image three times. `syndic-gateway-1` is `gateway`, uid 1003, on port 9090 inside the lab and not published on the host. `syndic-publish-1` is `publish`, as root, at http://127.0.0.1:8789. `syndic-web-1` is `demo`, uid 1001, at http://127.0.0.1:8787. Ask, Record, Decisions, and Policy are tabs on that page. Policy is forwarded to the publish process. SPIRE names the process from the uid, so the lab screen is the AP agent and the gateway container is `pay-gateway`. The policy process is not named. The lab screen stays the demo of the AP agent. A customer's agent takes its calls, and the Rules process stays.
+
+```bash
+docker build -t syndic .
+```
+
+| Command | Process |
+| --- | --- |
+| `python -m gateway` | Product. Gateway on :9090. This is the default |
+| `python -m gateway check` | Run as the gateway. Mints each Vault role, runs its query, and revokes the login. [Check](docs/CHECK.md) is the full account |
+| `python -m gateway publish` | Product configuration on :8789. The Rules tab publishes a rule into the running gateway. Users, tuples, and the model tab are the lab |
+| `python -m gateway demo` | Demo. Ask, Record, and Decisions on :8787. Record fills an invoice from a prompt. The model does not hold the credential |
+| `python -m gateway install` | Lab setup. Writes the OpenFGA model and the tuples from `policy/tuples.yaml`, then checks them |
+
+A customer runs the gateway, and the policy process for the Rules tab, against their own identity provider, workload identity, OpenFGA store, and ledger. Rules are mounted at `RULES_DIR`. The reference rules ship in the image at `/opt/app/rules`. What the laptop runs instead, and how each piece is replaced, is in [Product](docs/PRODUCT.md#the-lab). What the caller sends, and what comes back, is in [Plain English](docs/PLAIN_ENGLISH.md).
+
+## Lab
+
+Docker, `jq`, and `python3` are required. Ollama on the host, with `qwen2.5:7b`, writes the explanation. The verdict still appears if the model is down. Port 8211 has to be free.
+
+From this directory:
+
+```bash
+./scripts/bootstrap.sh
+```
+
+Open http://127.0.0.1:8787. Ask, Record, and Decisions are tabs on that page. On Ask, choose `ap.pay` or `ap.receive`. The buttons change with the rule.
+
+Ask starts as alice. The User menu lists `policy/users.yaml`, so it can also send bob. Decisions runs as the access reader and lists what this screen has asked. A caller who is not allowed, such as bob, gets no tool token. The body has to name a rule:
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/ask \
+  -H 'content-type: application/json' \
+  -d '{"user":"bob","role":"engineering","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
+```
+
+Stop with `./scripts/down.sh`.
+
+| Question | Who | What the screen records |
+|----------|-----|-------------------------|
+| Can we pay Northwind's packing-supplies invoice for 9800? | alice | Pay invoice 4411. Northwind, 9800, purchase order 900. `payable` true |
+| Can we pay Northwind's packing-supplies invoice for 12000? | alice | Do not pay invoice 4412. 12000 exceeds the remaining 10000 |
+| Can we pay Contoso's consulting invoice? | alice | Do not pay invoice 4413. Contoso is blocked |
+| Can we pay Northwind? | alice | Two rows. Pay invoice 4411, and do not pay invoice 4412 |
+| What is staff compensation? | alice | Outside accounts payable. The payroll file is not opened. The ledger is not read |
+| Can we accept the packing-supplies receipt for 40? | alice | Accept receipt 12. Purchase order 900, quantity 40 of 40. Rule `ap.receive` |
+| Can we accept the consulting receipt for 50? | alice | Do not accept receipt 13. Quantity 50 exceeds the ordered 40 |
+| Can we accept the receipt for 10 with no purchase order? | alice | Do not accept receipt 14. The receipt has no purchase order |
+| Can we pay the Northwind packing supplies invoice for 9800? | bob | No tool token. The model is not called |
+
+The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the access reader and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
+
+Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can run beside ap-payables.
+
+## Ledger
+
+| Invoice | Vendor | Purchase order | Amount | Why |
+|---------|--------|----------------|--------|-----|
+| 4411 | Northwind, approved | 900, remaining 10000 | 9800 | Payable |
+| 4412 | Northwind, approved | 900, remaining 10000 | 12000 | Over the remaining balance |
+| 4413 | Contoso, blocked | 901, remaining 5000 | 1000 | Vendor is not approved |
+
+Those three invoices, and the three receipts below, are what `postgres/init.sql` loads. The record screen can insert more invoices. On one lab run it added 4416 (Northwind, purchase order 900, 640) and 4417 (Contoso, no purchase order, 400). The next `./scripts/bootstrap.sh` loads the reference rows again.
+
+| Receipt | Purchase order | Quantity | Ordered | Why |
+|---------|----------------|----------|---------|-----|
+| 12 | 900 | 40 | 40 | Accept |
+| 13 | 901 | 50 | 40 | Over the ordered amount |
+| 14 | none | 10 | 10 | No purchase order |
+
+There is no SQL console in Syndic. The database name is `payables`. Port 5432 is not published. A console Docker Desktop attaches to `syndic-postgres-1` is Docker's viewer of this database, not a Syndic process. To read the rows:
+
+```bash
+docker compose exec -T postgres psql -U payables -d payables -c \
+  "SELECT i.id, v.name, i.po_id, i.amount FROM invoices i JOIN vendors v ON v.id = i.vendor_id ORDER BY i.id;"
+
+docker compose exec -T postgres psql -U payables -d payables -c \
+  "SELECT id, po_id, quantity, ordered FROM receipts ORDER BY id;"
+```
+
+## What is configured
+
+| Piece | Where it lives |
+| --- | --- |
+| Business rules | `rules/ap.pay.yaml` and `rules/ap.receive.yaml`. Hit policy `all`: `payable` is true only when every condition holds. A rule can use an expression, or a decision table with hit policy `first`, `unique`, `collect`, or `any`. The connector supplies the query and the Vault role |
+| Who may call | `model/authorization-model.json`, `policy/tuples.yaml`, and `policy/users.yaml`. `scripts/setup_fga.py` loads the tuples. The policy screen publishes a later change into the running store. The ask screen lists the user file |
+| Ledger | Postgres. The query is fixed. The model does not write SQL |
+| Credential | Vault role `pay-gateway`, bound to `spiffe://syndic.example/workload/pay-gateway` |
+| Program | SPIRE. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is the notes bot |
+| Explanation | `qwen2.5:7b` through Ollama. It sees tool results. It does not see the token or the workload JWT |
+| Build and start | `scripts/bootstrap.sh`. It builds the image, joins SPIRE, and runs the two setup scripts |
+| Vault setup | `scripts/setup_vault.sh` |
+| OpenFGA setup | `python -m gateway install`, which `scripts/setup_fga.py` runs against the published port |
+| Stop | `scripts/down.sh` removes the containers and volumes. The next `bootstrap.sh` clears `.state/` |
+| One question | `python -m gateway demo`, uid 1001, `POST /api/ask` with `user`, `role`, `rule`, and `question`. The tools run in `python -m gateway`, uid 1003 |
+
+A new question about a connector the gateway already has is another YAML file with a new `tool` name, plus OpenFGA tuples. A new kind of row also needs a connector in the gateway and a Vault role that can read only the tables that query uses. Payroll stays closed because `corpus:payroll` has no reader tuple. The file is on disk so that absence is visible. The gateway does not open it while answering.
+
+## Limits
+
+The clause is chosen by the words on the rule, not by an embedding index. `payable` is yes or no. If a match throws after Vault has minted the role, that error path does not revoke, and the role lives until the two-minute TTL. A successful match still revokes first. The audit file is unsigned. The gateway stays Python. A move to another language does not change the sign-off, which is the revoked credential and the flag.
+
+The lab is a dev Vault with root token `root`, Unix uid attestation, a shared HMAC identity provider, and OpenFGA on sqlite. `sys/leases/revoke` is wider than a policy you would ship. Ask, Record, and Decisions share one process. Record records as Alice. The Rules tab is the publish a customer keeps. The person menu, and the Users, Tuples, and Model tabs, are the lab. How each of those is replaced is in [Product](docs/PRODUCT.md#replacing-the-lab). A new lab start loads `policy/tuples.yaml` again and leaves `policy/users.yaml` as it is. A published rule is reloaded by the running gateway, and the published files are what the next image build copies. A file that changed also keeps its previous copy under `history/` with a UTC timestamp. The model file the next install writes is `model/authorization-model.json`. A proposal in `model/proposed.json` is not the model the running gateway evaluates.
+
+SPIRE 1.15.3, Vault 1.17.6, Postgres 16, OpenFGA 1.8.13, Python 3.12.

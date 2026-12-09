@@ -1,0 +1,10 @@
+- id: alice
+  group: accounts-payable
+- id: bob
+  group: engineering
+- id: auditor
+  group: access
+- id: alex
+  group: accounts-payable
+- id: dmitry
+  group: accounts-payable
