@@ -139,7 +139,7 @@ Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The 
 
 ## Open source and commercial
 
-A license file is still to be chosen. The split that follows this page is below. The open part is what an access team reads in order to sign off. The commercial part is the fitting of that door to services the customer already runs.
+This repository is licensed under the Apache License, Version 2.0. That grant covers the open part, which is what an access team reads in order to sign off. The commercial part is the fitting of that door to services the customer already runs, and it is not in this tree yet.
 
 | Open | What an access team can read |
 |------|------------------------------|
