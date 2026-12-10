@@ -1,0 +1,357 @@
+# Articles
+
+Six drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid, so export the figure and insert it in the body. The words under a figure name the product that does each step.
+
+The main article is the map. A reader can share it with no setup. The five that follow do not retell it. Each one opens on the piece the main article only names.
+
+| Order | Article | What it adds |
+|-------|---------|----------------|
+| Main | [The database password](#password) | Why the gateway is required, the five tools, where the configuration lives, and the steps |
+| First | [Every call has two names on it](#two-names) | The person's assertion, the two SPIFFE audiences, and the two OpenFGA relationships a token requires |
+| Second | [The model writes the sentence](#rule) | Identify columns and decide columns, the shipped checks, and how a file gets published |
+| Third | [One question, after the door opens](#question) | The Northwind call, in order, and what one audit line stores |
+| Fourth | [Recording stores the invoice](#record) | Inserting a row. `payable` waits for a later question |
+| Fifth | [One image](#image) | Which process SPIRE names, what you keep, and what is not in this tree |
+
+The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
+
+<a id="password"></a>
+
+Cover: [header-password.jpg](./headers/header-password.jpg)
+
+## The database password should be gone before the answer comes back
+
+This is the main article.
+
+A clerk asks whether an invoice can be paid. An agent is ready to answer. The access team will allow that only when they can see who asked, which program called, which written rule applied, and that the database password was gone before the answer came back.
+
+**Syndic** is the accounts-payable gateway in front of that agent. The agent calls it over MCP, the Model Context Protocol. Syndic checks the person and the program, runs the published rule, reads the ledger with a password it gives back before the answer leaves, and writes the decision down. It is required because those four facts are what the review signs off. The image does not contain Vault, Postgres, the model, or the ERP. You point Syndic at the ones you already run.
+
+If Syndic is not there, the company has two ordinary choices. Leave the check on the clerk's desk, so the agent never goes live. Or give the agent a database login that is still valid after the question is over, plus a log that cannot tie the answer to the person, the rule, and the row. The review stops on either choice. The invoice work goes back to the person, and the agent stays switched off.
+
+The picture is the concept. A person asks through an agent. Syndic is the gateway that call has to pass. It records who asked, which program called, and which written rule applied, and it reads the ledger with a password that is gone before the answer leaves. A published rule sets `payable`. The model writes the sentence. The ERP pays after a person acts.
+
+```mermaid
+flowchart TD
+  ask["A person asks<br/>through an agent"]
+  door["Syndic,<br/>accounts-payable<br/>gateway"]
+  names["Who asked,<br/>and which<br/>program called"]
+  rule["A published rule<br/>sets payable"]
+  ledger["The ledger is read.<br/>The password is<br/>gone before<br/>the answer"]
+  words["The model writes<br/>the sentence"]
+  pay["The ERP pays<br/>after a person<br/>acts"]
+  ask --> door
+  door --> names
+  door --> rule
+  door --> ledger
+  names --> words
+  rule --> words
+  ledger --> words
+  words --> pay
+```
+
+Syndic ships as one image and two processes. The gateway answers the question, on port 9090. It is the only process that may log in to Vault. The Rules process, on port 8789, is how a controller publishes the file the gateway runs. That process cannot borrow a database password. A demo page on port 8787 stays in the image so the questions can be shown. Your agent takes those calls.
+
+What the gateway includes is five tools. None of them pays a vendor.
+
+- `search_policy` returns the clause from the rule you named, or the decline. A question about staff pay does not open the payroll file, and the ledger is not read.
+- `match_invoice` reads the invoice and sets `payable` from the published rule. The database login is revoked before that result returns.
+- `match_receipt` does the same for a goods receipt.
+- `record_invoice` inserts an invoice. `payable` waits for a later question.
+- `list_decisions` returns the audit lines to the access reader. The password is not in them.
+
+The caller cannot send SQL. The connector file holds the query. The model may name a filter, vendor or amount or description. The rule sets the flag. In the lab the model is **Ollama** running **qwen2.5:7b**. Your model server takes that place. If the model is down, `payable` is still there. The missing piece is the wording.
+
+The configuration is the repository, not a screen full of secrets. Each piece has a file, and a question reads the published copy.
+
+- **Rules** live in `rules/`. `ap.pay.yaml` pays an invoice. `ap.receive.yaml` accepts a goods receipt. The gateway loads that directory at `RULES_DIR`. How a file is published is [The model writes the sentence](#rule).
+- **Connectors** live in `connectors/`. `invoice.yaml` and `receipt.yaml` hold the query and the Vault role for that one read. The gateway mounts that directory at `CONNECTORS_DIR`. Which columns a filter may name is the same article.
+- **Who may call** lives in `model/authorization-model.json` and `policy/tuples.yaml`. Install loads both into OpenFGA. The relationships are [Every call has two names on it](#two-names).
+- **Where the gateway looks** lives in `conf/gateway.env.example`: Vault, OpenFGA, Postgres, SPIRE, the rule directory, and the audit file. The database password is not in that file.
+- **The decision** lives in the gateway's audit file. What one line stores is [One question, after the door opens](#question).
+
+The picture is the architecture. The repository holds the rules, the connectors, who may call, and where the gateway looks. The image runs the gateway and the Rules process. The demo page is in that image so the questions can be shown. Your agent takes those calls. The identity provider, SPIRE, OpenFGA, Vault, Postgres, and the model stay outside. The gateway is the only process that logs in to Vault. The audit file is the line it writes. Nothing in the image pays a vendor. Which program SPIRE names, and what this tree leaves out, is [One image](#image).
+
+```mermaid
+flowchart TD
+  subgraph repo ["Repository"]
+    rulesF["rules/<br/>published YAML"]
+    connF["connectors/<br/>the SELECT"]
+    authF["model and tuples<br/>who may call"]
+    envF["conf/<br/>where the<br/>gateway looks"]
+  end
+  subgraph image ["Syndic image"]
+    gw["Gateway<br/>port 9090.<br/>Logs in to Vault"]
+    rulesP["Rules process<br/>port 8789.<br/>Publishes YAML.<br/>No database<br/>password."]
+    demo["Demo page<br/>port 8787.<br/>Stand-in for<br/>your agent"]
+  end
+  idp["Identity<br/>provider"]
+  spire["SPIRE"]
+  fga["OpenFGA"]
+  vault["Vault"]
+  pg["Postgres"]
+  model["Model server"]
+  agent["Your agent"]
+  audit["Audit file<br/>one line per<br/>question"]
+  rulesP --> rulesF
+  rulesF --> gw
+  connF --> gw
+  envF --> gw
+  authF --> fga
+  demo --> gw
+  idp --> agent
+  spire --> agent
+  spire --> gw
+  agent --> gw
+  agent --> model
+  gw --> fga
+  gw --> vault
+  gw --> pg
+  gw --> audit
+```
+
+Standing it up is five steps.
+
+1. Build the image, `docker build -t syndic .`. Run the gateway and the Rules process from it.
+2. Point the variables at the identity provider, the workload identity, OpenFGA, Vault, and Postgres you already run.
+3. Run `python -m gateway install`. It writes the authorization model and the tuples, then checks them.
+4. Mount `rules/` and `connectors/`. On the Rules tab, publish a rule. The fixtures have to pass. If they fail, the previous file keeps running and the gateway does not go empty.
+5. Your agent calls the gateway: a token for the person and the program, then the tool. The demo page can show the same questions first.
+
+The advantage of the design is the split. **HashiCorp Vault** lends a temporary Postgres password. **Postgres** is the ledger of invoices, vendors, and purchase orders. Syndic uses that password for this question and tells Vault to take it back before the answer leaves. The answer is the row and `payable`, the yes or the no, and it has no password in it. A published rule sets that flag. The model writes the sentence and never sees the password. The company's **ERP** sends the money later, after a person acts on the flag. Paying the vendor stays with the ERP.
+
+The picture is one question, in order. The calls inside it are [One question, after the door opens](#question).
+
+```mermaid
+flowchart TD
+  clerk["Clerk asks:<br/>can we pay<br/>this invoice?"]
+  syndic["Syndic,<br/>the gateway"]
+  vault["Vault mints<br/>a temporary<br/>Postgres password"]
+  pg["Postgres returns<br/>the invoice row"]
+  revoke["Syndic tells Vault<br/>to take that<br/>password back"]
+  answer["The answer leaves:<br/>the row,<br/>and payable"]
+  model["Ollama writes<br/>the sentence.<br/>It never sees<br/>the password."]
+  erp["The company's ERP<br/>sends the payment,<br/>after a person<br/>decides"]
+  clerk --> syndic --> vault --> pg --> revoke --> answer
+  answer --> model
+  answer --> erp
+```
+
+Read the figure from the top. The clerk does not talk to the database. Syndic borrows a password, reads the row, and gives the password back before the answer leaves.
+
+The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from a file a controller published, which is [The model writes the sentence](#rule). Inserting a new invoice is a different tool, and the flag waits: [Recording stores the invoice](#record). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
+
+Months later an auditor can open that same decision. The line is the one [the question article](#question) lists.
+
+Accounts payable is the first workflow. One written rule answers "Can we pay this invoice?" Another answers "Can we accept this goods receipt?" A question about staff pay is outside both rules. It gets no accounts-payable answer, the payroll memo stays closed, and the ledger is not opened.
+
+https://github.com/marifort/syndic
+
+<a id="two-names"></a>
+
+Cover: [header-two-names.jpg](./headers/header-two-names.jpg)
+
+## Every call has two names on it
+
+This is the first follow to [the main article](#password). The main article says the call starts only when both the person and the program are allowed. This article is those two proofs, and the two relationships OpenFGA has to find before Syndic will issue a token.
+
+Alice asking is one fact. The program calling for her is another. Three products keep those facts apart. The company's **identity provider** signs the person's assertion. In the lab a shared HMAC key stands in for Okta, Azure AD, or the login you already run. A verifier for that real issuer is not in this tree. **SPIRE** names the running program with a **SPIFFE ID**, a name the program can prove. **OpenFGA** stores who, through which program, may use which tool. **Syndic** asks OpenFGA, and only then issues a token.
+
+```mermaid
+flowchart TD
+  idp["Identity provider<br/>signs the person:<br/>sub and groups.<br/>Audience<br/>pay-gateway"]
+  spire["SPIRE names<br/>the program.<br/>That JWT uses<br/>audience<br/>pay-gateway"]
+  syndic["Syndic asks<br/>OpenFGA<br/>about both"]
+  fga["OpenFGA: her group<br/>may use the tool,<br/>and the program<br/>may run it"]
+  token["Token for<br/>two minutes.<br/>Subject, actor,<br/>audience syndic"]
+  bob["Bob in<br/>engineering"]
+  noBob["OpenFGA<br/>refuses Bob.<br/>No token."]
+  other["A program SPIRE<br/>names, but OpenFGA<br/>never granted"]
+  noOther["OpenFGA refuses<br/>that program.<br/>No token."]
+  idp --> syndic
+  spire --> syndic
+  syndic --> fga --> token
+  bob --> noBob
+  other --> noOther
+```
+
+The assertion has to carry `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. The agent's SPIFFE JWT uses that same audience. It is the audience of the front door. In the lab SPIRE names the demo screen `spiffe://syndic.example/workload/ap-agent` and the gateway `spiffe://syndic.example/workload/pay-gateway`. A customer can use the same idea with a Kubernetes service account. The gateway still receives a SPIFFE ID and checks it. How those two programs share one image is [One image](#image).
+
+OpenFGA stores relationships, not invoices. There is no tuple that says "Alice may call `match_invoice`." Membership computes it. A person is a `member` of a group. That group is an `allowed_group` on the tool. The program has its own `executor` tuple on the same tool. Both have to be there. A corpus works the same way: `reader_group` for people, `reader_agent` for the program. The types are `user`, `agent`, `group`, `tool`, and `corpus`.
+
+`python -m gateway install` writes the reference relationships and exits if a check comes back wrong. Alice is in accounts payable. Bob is in engineering. The auditor is in access. Accounts payable may enter, search the rule, match an invoice, match a receipt, and record an invoice, and the accounts-payable agent may run each of those tools. Access may enter and may read the decision log. The agent may run that read too. Accounts payable and the agent may read the accounts-payable corpus.
+
+Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob's group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. Alice can ask about an invoice. She cannot read the decision log. The auditor's group can.
+
+The token Syndic issues is an on-behalf-of token. Its subject is the person. Its actor is the agent's SPIFFE ID. Its audience is `syndic`, which is a different audience from the front door. It lasts two minutes. On `tools/list` and `tools/call`, that token and the workload JWT both have to be present, and the actor inside the token has to be the same SPIFFE ID as the workload header. `initialize` does not check either one. The model is not given the token or the workload JWT.
+
+When Syndic later logs in to Vault, it fetches a third JWT, for itself, with audience `vault.syndic.example`. Vault's role accepts only the gateway's SPIFFE ID. That login is [One question, after the door opens](#question). What the model may write once both names have passed is [The model writes the sentence](#rule).
+
+https://github.com/marifort/syndic
+
+<a id="rule"></a>
+
+Cover: [header-rule.jpg](./headers/header-rule.jpg)
+
+## The model writes the sentence. A published rule sets the flag.
+
+This is the second follow to [the main article](#password). The main article says a published rule sets `payable` and the model writes the sentence. This article is the file, the columns the model may touch, and the path a draft takes before a question can read it.
+
+The yes or the no is a YAML file a controller published. The sentence under it is the model. **Syndic's Rules process** stores the file. The model, **Ollama** in the lab, returns a filter. A **connector file** holds the Postgres query. Syndic runs the rule on each row the query returns. The password around that read is the main article. This article starts at the file.
+
+```mermaid
+flowchart TD
+  rules["Controller submits.<br/>Access reader<br/>publishes the YAML"]
+  filter["The model returns<br/>a where list<br/>on identify columns"]
+  connector["Connector file:<br/>the SELECT,<br/>and decide columns"]
+  rows["Postgres returns<br/>the matching rows"]
+  flag["Hit policy all:<br/>every check holds,<br/>or a reason"]
+  sentence["The model writes<br/>the sentence<br/>under that flag"]
+  rules --> flag
+  filter --> connector --> rows --> flag --> sentence
+```
+
+Two lists in the connector keep the flag with the rule. `identify` is what a filter may name. `decide` is what the rule must judge. For an invoice, a filter may name vendor, amount, and description. The rule judges vendor status, the purchase order, and the remaining balance. For a goods receipt, a filter may name quantity and description. The rule judges the purchase order and the ordered quantity. The model returns `{"where": [{"column", "op", "value"}]}`. `eq` is a number. `contains` is text. Syndic refuses a decide column, binds each value, and wraps the file's `SELECT`. The model never sees that query.
+
+`ap.pay` names the invoice connector and the tool `match_invoice`. Its hit policy is `all`, so `payable` is true only when every condition holds. Each one that fails adds its reason.
+
+| Order | Check | Reason when it fails |
+|-------|--------|----------------------|
+| 1 | Vendor status is `approved` | vendor is not approved |
+| 2 | A purchase order is present | invoice has no purchase order |
+| 3 | Amount is at most the remaining balance | amount exceeds the remaining balance |
+
+`ap.receive` names the receipt connector and the tool `match_receipt`. The same hit policy, two checks: a purchase order is present, and the quantity is at most what was ordered. The reasons are "receipt has no purchase order" and "quantity exceeds the ordered amount."
+
+A condition is `eq`, `present`, `lte`, `gte`, `in`, or `expr` on one connector field. An expression names connector fields and can combine checks with `and`, `or`, and `not`. A name that is not a field of the connector is refused when the file is checked. The shipped files stay on `all`. A file can instead use `first`, `unique`, `collect`, or `any`, and then it carries a decision table. A file that has both a `when_all` list and a table is refused.
+
+The invoice fixtures are 4411, 4412, and 4413. The receipt fixtures are 12, 13, and 14. The gateway runs every fixture at startup. A fixture whose `payable` or reasons disagree with the evaluator stops the process. A passage in the file cannot set the flag. Zero rows, after the password has already been taken back, is the rule's `when_missing`. Several rows are several flags. One vendor filter can pay one invoice and refuse another. The worked example is [One question, after the door opens](#question).
+
+Publishing is a second pair of names, and they are not the two on the call. The controller drafts a rule and submits it. The access reader publishes that submitted copy. A draft that was only saved is refused. Send back returns it to a draft and leaves the published file as it was. The fixtures run again before the new file is kept. The version has to increase when the clause, the hit policy, the conditions, the decision table, the tool, the record, the corpus, the question, or the word lists change, because the audit line stores the rule id and the version together. When the fixtures pass, the gateway reloads the directory. When they fail, the previous file stays and the process does not exit. That is a different outcome from startup, where a bad fixture stops the process. A publish also keeps the previous bytes and the new bytes under `history/` with a UTC timestamp. Drafts live in `policy/drafts/` and are not what a question reads. A new tool name loads with the rule and stays uncallable until the tuples from [the first follow](#two-names) name it.
+
+The file also holds the clause `search_policy` can return, and the word lists that select a pay clause, a receipt clause, or the payroll decline. That call never opens Vault. It is the next article.
+
+A second business rule on a connector the gateway already knows is another YAML file, with its own tool name. A new kind of row needs a new connector and a Vault role that can read only the tables that query uses. The ask screen does not change.
+
+https://github.com/marifort/syndic
+
+<a id="question"></a>
+
+Cover: [header-question.jpg](./headers/header-question.jpg)
+
+## One question, after the door opens
+
+This is the third follow. [The main article](#password) draws one question as seven boxes: ask, borrow, read, revoke, answer. This article names the calls inside those boxes. The two proofs on the front door are [Every call has two names on it](#two-names). The file that sets the flag is [The model writes the sentence](#rule).
+
+A clerk asks whether Northwind's packing-supplies invoice for 9800 can be paid, under rule `ap.pay`.
+
+```mermaid
+flowchart TD
+  front["The agent brings<br/>the person<br/>and its SPIFFE JWT"]
+  token["OpenFGA allows<br/>both. Syndic issues<br/>a two-minute<br/>token"]
+  clause["search_policy<br/>returns the clause,<br/>or the decline"]
+  where["The model returns<br/>a where list"]
+  read["Vault role,<br/>Postgres read,<br/>role revoked"]
+  flag["The rule sets<br/>payable once<br/>per row"]
+  line["One audit line:<br/>who, program, rule,<br/>flag, revoked"]
+  words["The model writes<br/>one sentence<br/>per headline"]
+  front --> token --> clause --> where --> read --> flag --> line --> words
+```
+
+The agent posts `POST /oauth/token` with audience `syndic`. OpenFGA is asked whether this person may enter and this program may run `tool:console`. When both hold, Syndic returns the two-minute token the first follow describes. The agent then calls `search_policy` with the question and the rule id. OpenFGA checks that tool, checks `corpus:ap`, and checks that `corpus:payroll` stays closed. Vault is not called. The clause comes back, or the decline.
+
+The caller may name one rule. A caller that omits `rule` consults every published rule. The ask screen in the lab always sends a rule id. The words `invoice`, `pay`, `vendor`, and `purchase` select the pay clause. The words `receipt`, `goods`, `received`, and `delivery` select the receipt clause. The words `compensation`, `payroll`, `salary`, and `staff` select the decline, and a decline word on a consulted rule wins over a clause. The decline text is: "No accounts-payable passage is close enough. This corpus does not include payroll." The payroll memo holds the canary `compensation figures`. Startup reads that memo once, to confirm the canary is there and that no rule text contains it. A question does not open the file. If a reader were ever granted on `corpus:payroll`, `search_policy` would refuse to run.
+
+The agent then asks the model for a filter. The model sees the question and the connector's identify columns. It returns a where list, such as vendor contains Northwind. It does not return a `SELECT`, and it does not hold the token.
+
+`match_invoice` is the tool that reads. OpenFGA checks `tool:match_invoice`. Syndic logs in to Vault as the gateway workload, with the gateway's own SPIFFE JWT. Vault creates a role that can run the invoice `SELECT`, meant to last about two minutes, and limited to the tables that query uses. Syndic stamps the Postgres session with the person's name, runs the connector's query plus the filter, and tells Vault to revoke the role before it builds the result. The role name is written to `ROLE_PATH` for the operator. It is not in the tool result. The statement is stored on the audit line and shown with the answer.
+
+Then the published rule runs once per row. For this question the row is invoice 4411, and `payable` is true: Northwind is approved, purchase order 900 has 10000 remaining, and the invoice is 9800. A wider question, "Can we pay Northwind?", names only the vendor. Both Northwind invoices come back. 4411 is payable. 4412 is not, because 12000 exceeds that remaining balance. Those rows are the fixtures [the rule article](#rule) names. No matching row uses that rule's missing case, and the role is already revoked. The answer to the agent is each row, its flag, the clause, and the statement. The password, the role name, and any lease id stay out of it. `on_behalf_of` is the person. `db_application_name` is the name Postgres read back from the session.
+
+Every allowed tool call, and every refusal, appends one JSON line to `AUDIT_PATH`. A success from `match_invoice` carries the person, the agent, the gateway's SPIFFE ID, the tool, `decision` allow, `payable`, the rule id and version, the clause, the invoice fields, the reasons, and a ledger line that the credential was revoked. The Vault role name is on that audit line. A `match_receipt` success carries the receipt id, the purchase order, the quantity, and the ordered quantity the same way. `vault_login` is true only when Vault was contacted. A refusal carries `decision` block, the reason, and `vault_login` false. Bob's refusal is written here. The model is not called for it.
+
+`list_decisions` returns those lines to a caller OpenFGA allows on `tool:decision-log`. That is the access group, through the accounts-payable agent. Alice has no such relationship. The tool strips `lease_id` if one was recorded on an error. The auditor's source is the gateway file. The lab's Decisions page keeps a second file, `decisions.jsonl`, which is that page's own copy of each question.
+
+The agent asks the model for one sentence per headline. The headline and `payable` are already set. The company's ERP pays later, after a person acts on the flag.
+
+https://github.com/marifort/syndic
+
+<a id="record"></a>
+
+Cover: [header-record.jpg](./headers/header-record.jpg)
+
+## Recording stores the invoice
+
+This is the fourth follow. [The main article](#password) lists `record_invoice` as a tool that inserts a row. This article is that path. Whether the invoice can be paid is a later question, on `match_invoice`, and the flag comes from [the published rule](#rule).
+
+A clerk says, "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." The model turns that sentence into vendor, amount, purchase order, and invoice number. It does not write SQL. It does not hold the exchanged token or the workload JWT. The same two proofs from [Every call has two names on it](#two-names) still have to pass before the tool runs.
+
+```mermaid
+flowchart TD
+  said["A clerk says:<br/>record this invoice"]
+  fields["The model fills<br/>vendor, amount,<br/>purchase order,<br/>invoice number"]
+  allow["OpenFGA allows<br/>the person and<br/>the program on<br/>record_invoice"]
+  insert["Vault role<br/>ap-invoice-record<br/>inserts one row,<br/>then is revoked"]
+  stored["The stored fields<br/>come back.<br/>payable waits"]
+  said --> fields --> allow --> insert --> stored
+```
+
+The agent calls `record_invoice` as Alice, with the accounts-payable agent's SPIFFE JWT. OpenFGA has to allow Alice and that agent on `tool:record_invoice`. Syndic logs in to Vault as itself and mints `ap-invoice-record`. That role can insert into `invoices` and read vendors and purchase orders. It is a different role from `ap-invoice-match`, which is the role the pay connector uses to read. The match roles live on the connector files. The record role is the variable `VAULT_RECORD_ROLE`, and when that variable is unset the name is `ap-invoice-record`.
+
+Syndic stamps the session with the person's name. It checks that the vendor exists and that the purchase order, when named, belongs to that vendor. It inserts the row, tells Vault to revoke the role, and returns the stored fields. The password, the role name, and any lease id stay out of that result. `payable` is not evaluated on this call. The invoice is in the ledger. Whether it can be paid is a question for `ap.pay`.
+
+A refusal still ends with the role revoked. Bob has no tuple on `tool:record_invoice`. A vendor or a purchase order that is not already in the ledger is refused. An invoice number that is already used is refused. The audit line for a refusal carries `decision` block and `vault_login` false when Vault was never contacted, the same record the [question article](#question) describes for a refused ask.
+
+The lab's Record tab is the demo page on port 8787. A customer's agent replaces that screen and makes the same call. The Rules process does not insert the row. The gateway does.
+
+https://github.com/marifort/syndic
+
+<a id="image"></a>
+
+Cover: [header-image.jpg](./headers/header-image.jpg)
+
+## One image, and the products it refuses to swallow
+
+This is the fifth follow, and it comes last. [The main article](#password) already draws the repository, the two processes, and the services outside the image. This article is who SPIRE names inside that image, what you keep running, and what this tree does not contain.
+
+Syndic ships as one container image. In production two processes matter. The **gateway** answers the question. It is the only process that may log in to Vault. The **Rules process** publishes the YAML file. It cannot borrow a database password. The demo page stays in the image so the reference questions can be shown. Your agent takes its calls.
+
+```mermaid
+flowchart TD
+  subgraph ship ["This image"]
+    gw["Gateway<br/>lab uid 1003<br/>pay-gateway"]
+    rules["Rules process<br/>publishes the file.<br/>Unnamed by SPIRE"]
+    demo["Demo page<br/>lab uid 1001<br/>ap-agent"]
+  end
+  subgraph yours ["You keep"]
+    idp["Your identity<br/>provider"]
+    spire["Your SPIRE"]
+    fga["Your OpenFGA"]
+    vault["Your Vault"]
+    pg["Your Postgres"]
+    model["Your model<br/>server"]
+  end
+  demo --> gw
+  rules --> gw
+  spire --> gw
+  spire --> demo
+  idp --> demo
+  gw --> fga
+  gw --> vault
+  gw --> pg
+  demo --> model
+```
+
+In the lab compose file the gateway container runs as uid 1003, so SPIRE names it `pay-gateway`. The demo page runs as uid 1001, so SPIRE names it the accounts-payable agent. The Rules process runs as root, and SPIRE does not name it. Docker therefore shows three containers from the image `syndic`. Those uids are the lab's choice. A deployment keeps the split: the gateway is the workload that can mint a database role, and the process that publishes the file is not that workload.
+
+Ask, Record, and Decisions on the demo page are the accounts-payable program for the lab. They share the token exchange, the MCP client, and the SPIFFE call with the code your agent calls. Policy on the same page is a window onto the Rules process. The page forwards `/policy/` to port 8789. The process that writes the file stays separate. In production your agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, and the controller still publishes the file.
+
+Inside the image the tree is small. `/opt/app/gateway` is the gateway, the Rules process, the demo screens, and the OpenFGA installer. `/opt/app/rules/` holds `ap.pay.yaml` and `ap.receive.yaml`. `/opt/app/model/authorization-model.json` is the model `install` writes. `/opt/app/web` is the demo. `/opt/app/corpus/payroll/staff-pay.md` is the payroll memo, on disk so a closed corpus is visible. `/usr/local/bin/spire-agent` is the client a process uses to fetch its own workload JWT. The image build copies the published rules. It does not copy `history/`.
+
+You keep the services in the right-hand group. Point the names in `conf/gateway.env.example` at the ones you already run. The database password is not one of those names. Vault mints it for one read, which is the main article. SPIRE, OpenFGA, the assertion, and the token are [the first follow](#two-names). The model stays yours to call. The gateway never calls it.
+
+Three fittings are not in this tree. A verifier for your real identity provider: the image checks a shared HMAC secret. A real login on the Rules screen: the lab's person menu chooses controller or access reader, and it is not an OpenFGA user. A signed audit file: the gateway appends a JSON line, and that line is the record [the question article](#question) lists. The lab's Vault, SPIRE, and OpenFGA are reference copies, including a Vault root token that exists only for the laptop.
+
+The public repository is Apache License 2.0.
+
+https://github.com/marifort/syndic

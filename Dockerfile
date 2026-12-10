@@ -28,4 +28,7 @@ HEALTHCHECK --interval=10s --timeout=3s --retries=10 \
 
 LABEL org.opencontainers.image.title="syndic" \
       org.opencontainers.image.description="Gateway that answers a finance question for a person and keeps the decision." \
-      org.opencontainers.image.version="0.1.0"
+      org.opencontainers.image.version="1.0" \
+      org.opencontainers.image.vendor="Marifort" \
+      org.opencontainers.image.authors="Marifort" \
+      com.marifort.copyright="Copyright 2026 Marifort"

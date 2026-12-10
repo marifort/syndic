@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://github.com/marifort">
+    <img src="web/marifort-company-badge.png" alt="Marifort" width="128" height="128" />
+  </a>
+</p>
+
 # Syndic
 
 Alice asks whether an invoice can be paid, or whether a goods receipt can be accepted. The screen shows the verdict, the ledger row, and the clause from the rule she selected. The model writes the explanation. The gateway holds the credential.

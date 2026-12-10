@@ -614,11 +614,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _file(self, path: str) -> None:
         name = "index.html" if path in {"", "/"} else path.lstrip("/")
-        if "/" in name or name not in {"index.html", "app.js", "styles.css"}:
+        kind = {
+            "index.html": "text/html; charset=utf-8",
+            "app.js": "text/javascript; charset=utf-8",
+            "styles.css": "text/css; charset=utf-8",
+            "marifort-company-badge.png": "image/png",
+        }.get(name)
+        if "/" in name or kind is None:
             self._json(404, {"error": "not found"})
             return
         target = WEB_ROOT / name
-        kind = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}[name.rsplit(".", 1)[-1]]
         raw = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", kind)
