@@ -529,7 +529,7 @@
         var row = document.createElement("p");
         row.className = "meta";
         var why = fixture.payable ? "payable" : (fixture.reasons || []).join("; ");
-        row.textContent = fixture.summary || ("Invoice " + fixture.name + "  ·  " + why);
+        row.textContent = fixture.summary || (fixture.name + "  ·  " + why);
         fixtures.appendChild(row);
       });
       card.appendChild(title);
@@ -573,6 +573,7 @@
     fillQuestions(body.questions);
     renderRules(body.rules);
     renderParameters(body.parameters);
+    fillRecords(body.connectors);
     productStatus.hidden = true;
     productBody.hidden = false;
   }
@@ -621,6 +622,8 @@
   }
 
   var recordForm = document.getElementById("record-form");
+  var recordKind = document.getElementById("record-kind");
+  var recordIntro = document.getElementById("record-intro");
   var promptInput = document.getElementById("prompt");
   var recordSubmit = document.getElementById("record-submit");
   var recordPrompts = document.getElementById("record-prompts");
@@ -651,7 +654,7 @@
     var mark = document.createElement("span");
     mark.className = recordTone(record.recorded);
     mark.textContent = record.recorded ? "recorded" : "not recorded";
-    flag.appendChild(document.createTextNode("invoice "));
+    flag.appendChild(document.createTextNode((record.noun || "row").toLowerCase() + " "));
     flag.appendChild(mark);
     verdict.appendChild(headline);
     verdict.appendChild(flag);
@@ -693,22 +696,74 @@
     article.scrollIntoView({ block: "nearest" });
   }
 
+  function recordConnectors() {
+    return ((catalog && catalog.connectors) || []).filter(function (item) { return item.write; });
+  }
+
+  function selectedRecord() {
+    var name = recordKind.value;
+    return recordConnectors().filter(function (item) { return item.name === name; })[0] || null;
+  }
+
+  function fillRecords(items) {
+    var writable = (items || []).filter(function (item) { return item.write; });
+    var current = recordKind.value;
+    recordKind.replaceChildren();
+    writable.forEach(function (item) {
+      var option = document.createElement("option");
+      option.value = item.name;
+      option.textContent = item.noun || item.name;
+      recordKind.appendChild(option);
+    });
+    if (current && Array.prototype.some.call(recordKind.options, function (option) { return option.value === current; })) {
+      recordKind.value = current;
+    }
+    showRecordCopy();
+  }
+
+  function showRecordCopy() {
+    var item = selectedRecord();
+    recordPrompts.replaceChildren();
+    if (!item) {
+      recordIntro.textContent = "None of the connectors record a row.";
+      promptInput.placeholder = "";
+      recordSubmit.disabled = true;
+      return;
+    }
+    var write = item.write;
+    recordIntro.textContent = write.intro || "";
+    var examples = write.examples || [];
+    promptInput.placeholder = examples[0] || "";
+    recordSubmit.disabled = false;
+    examples.forEach(function (text) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("data-prompt", text);
+      button.textContent = text;
+      recordPrompts.appendChild(button);
+    });
+  }
+
   function setRecordBusy(busy) {
+    var item = selectedRecord();
+    var noun = item && item.noun ? item.noun.toLowerCase() : "row";
     recordPrompts.querySelectorAll("button").forEach(function (button) { button.disabled = busy; });
     promptInput.disabled = busy;
-    recordSubmit.disabled = busy;
+    recordKind.disabled = busy;
+    recordSubmit.disabled = busy || !item;
     recordStatus.hidden = !busy;
-    recordStatus.textContent = busy ? "Recording the invoice." : "";
+    recordStatus.textContent = busy ? "Recording the " + noun + "." : "";
   }
 
   function sendRecord(text) {
     var prompt = (text || "").trim();
-    if (!prompt || recordSubmit.disabled) return;
+    var item = selectedRecord();
+    if (!prompt || !item || recordSubmit.disabled) return;
     setRecordBusy(true);
     fetch("/api/record", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt })
+      body: JSON.stringify({ prompt: prompt, record: item.name })
     }).then(function (response) {
       return response.json().then(function (body) { return { ok: response.ok, body: body }; });
     }).then(function (result) {
@@ -718,7 +773,8 @@
           prompt: prompt,
           headline: "Nothing was written",
           recorded: false,
-          note: (result.body && (result.body.error || result.body.note)) || "The screen could not record the invoice.",
+          noun: (selectedRecord() || {}).noun || "row",
+          note: (result.body && (result.body.error || result.body.note)) || "The screen could not record the row.",
           ledger: "Not contacted.",
           asked: "Sent by alice through the AP agent"
         });
@@ -731,6 +787,7 @@
         prompt: prompt,
         headline: "Nothing was written",
         recorded: false,
+        noun: (selectedRecord() || {}).noun || "row",
         note: String(error),
         ledger: "Not contacted.",
         asked: "Sent by alice through the AP agent"
@@ -778,6 +835,10 @@
   logTab.addEventListener("click", function () { showTab("log"); });
   policyTab.addEventListener("click", function () { showTab("policy"); });
   productTab.addEventListener("click", function () { showTab("product"); });
+  recordKind.addEventListener("change", function () {
+    recordPrompts.querySelectorAll("button").forEach(function (item) { item.setAttribute("aria-pressed", "false"); });
+    showRecordCopy();
+  });
   recordPrompts.addEventListener("click", function (event) {
     var button = event.target.closest("button");
     if (!button || recordSubmit.disabled) return;

@@ -1,6 +1,7 @@
 .state/
 .env
 __pycache__/
+ui/node_modules/
 *.pyc
 policy/openfga/*
 !policy/openfga/.gitkeep

@@ -82,7 +82,7 @@ Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can
 | 4412 | Northwind, approved | 900, remaining 10000 | 12000 | Over the remaining balance |
 | 4413 | Contoso, blocked | 901, remaining 5000 | 1000 | Vendor is not approved |
 
-Those three invoices, and the three receipts below, are what `postgres/init.sql` loads. The record screen can insert more invoices. On one lab run it added 4416 (Northwind, purchase order 900, 640) and 4417 (Contoso, no purchase order, 400). The next `./scripts/bootstrap.sh` loads the reference rows again.
+Those three invoices, and the three receipts below, are what the first migration in `db/migrations` loads. `./scripts/migrate.sh` applies it. [Adding a model](docs/NEW_MODEL.md) is the steps for a new table. The record screen can insert more invoices. On one lab run it added 4416 (Northwind, purchase order 900, 640) and 4417 (Contoso, no purchase order, 400). The next `./scripts/bootstrap.sh` loads the reference rows again.
 
 | Receipt | Purchase order | Quantity | Ordered | Why |
 |---------|----------------|----------|---------|-----|
@@ -106,17 +106,20 @@ docker compose exec -T postgres psql -U payables -d payables -c \
 | --- | --- |
 | Business rules | `rules/ap.pay.yaml` and `rules/ap.receive.yaml`. Hit policy `all`: `payable` is true only when every condition holds. A rule can use an expression, or a decision table with hit policy `first`, `unique`, `collect`, or `any`. The connector supplies the query and the Vault role |
 | Who may call | `model/authorization-model.json`, `policy/tuples.yaml`, and `policy/users.yaml`. `scripts/setup_fga.py` loads the tuples. The policy screen publishes a later change into the running store. The ask screen lists the user file |
-| Ledger | Postgres. The query is fixed. The model does not write SQL |
+| Ledger | Postgres. The connector file holds the SELECT. When that file has a write, it also holds the columns, the checks, and the INSERT the Record screen uses. The model does not write SQL |
 | Credential | Vault role `pay-gateway`, bound to `spiffe://syndic.example/workload/pay-gateway` |
 | Program | SPIRE. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is the notes bot |
 | Explanation | `qwen2.5:7b` through Ollama. It sees tool results. It does not see the token or the workload JWT |
-| Build and start | `scripts/bootstrap.sh`. It builds the image, joins SPIRE, and runs the two setup scripts |
+| Build and start | `scripts/bootstrap.sh`. It builds the image, joins SPIRE, applies `db/migrations` with dbmate, and runs the two setup scripts |
+| New model | `scripts/new_model.sh` writes the migration, the Vault role, and the connector. [Adding a model](docs/NEW_MODEL.md) is the full walk-through. The Connectors tab edits the connector file |
+| Ledger migrations | `scripts/migrate.sh` runs dbmate 2.26.0 against `db/migrations` |
+| Connector form | `scripts/build_form.sh` bundles JSON Forms into `web/publish/connector-form.js` |
 | Vault setup | `scripts/setup_vault.sh` |
 | OpenFGA setup | `python -m gateway install`, which `scripts/setup_fga.py` runs against the published port |
 | Stop | `scripts/down.sh` removes the containers and volumes. The next `bootstrap.sh` clears `.state/` |
 | One question | `python -m gateway demo`, uid 1001, `POST /api/ask` with `user`, `role`, `rule`, and `question`. The tools run in `python -m gateway`, uid 1003 |
 
-A new question about a connector the gateway already has is another YAML file with a new `tool` name, plus OpenFGA tuples. A new kind of row also needs a connector in the gateway and a Vault role that can read only the tables that query uses. Payroll stays closed because `corpus:payroll` has no reader tuple. The file is on disk so that absence is visible. The gateway does not open it while answering.
+A new question about a connector the gateway already has is another YAML file with a new `tool` name, plus OpenFGA tuples. A new kind of row is [Adding a model](docs/NEW_MODEL.md): a migration, a Vault role, a connector, and tuples. A write block on that connector is what the Record screen lists. The receipt file has the read and no write, so the screen records an invoice. Payroll stays closed because `corpus:payroll` has no reader tuple. The file is on disk so that absence is visible. The gateway does not open it while answering.
 
 ## Limits
 
@@ -124,4 +127,4 @@ The clause is chosen by the words on the rule, not by an embedding index. `payab
 
 The lab is a dev Vault with root token `root`, Unix uid attestation, a shared HMAC identity provider, and OpenFGA on sqlite. `sys/leases/revoke` is wider than a policy you would ship. Ask, Record, and Decisions share one process. Record records as Alice. The Rules tab is the publish a customer keeps. The person menu, and the Users, Tuples, and Model tabs, are the lab. How each of those is replaced is in [Product](docs/PRODUCT.md#replacing-the-lab). A new lab start loads `policy/tuples.yaml` again and leaves `policy/users.yaml` as it is. A published rule is reloaded by the running gateway, and the published files are what the next image build copies. A file that changed also keeps its previous copy under `history/` with a UTC timestamp. The model file the next install writes is `model/authorization-model.json`. A proposal in `model/proposed.json` is not the model the running gateway evaluates.
 
-SPIRE 1.15.3, Vault 1.17.6, Postgres 16, OpenFGA 1.8.13, Python 3.12.
+SPIRE 1.15.3, Vault 1.17.6, Postgres 16, OpenFGA 1.8.13, Python 3.12, dbmate 2.26.0, JSON Forms 3.4.1.

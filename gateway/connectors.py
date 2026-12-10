@@ -2,7 +2,8 @@
 
 A rule names one of these. The SELECT is the file. A caller may add a filter
 only on the identifying columns. The columns that decide payable stay out of
-that filter. The caller cannot send SQL.
+that filter. A connector that records a row also carries the columns, the
+checks, and the INSERT. The caller cannot send SQL.
 """
 from __future__ import annotations
 
@@ -14,6 +15,10 @@ from pathlib import Path
 
 ROW_LIMIT = 20
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_ROLE = re.compile(r"^[A-Za-z0-9_-]+$")
+_PLACEHOLDER = re.compile(r"(?<!%)%s")
+_BAD_PLACEHOLDER = re.compile(r"%(?!s|%)")
+_RESERVED_TOOLS = {"console", "search_policy", "list_decisions"}
 _cache: dict[str, Connector] | None = None
 
 
@@ -32,6 +37,56 @@ class Identify:
 
 
 @dataclass(frozen=True)
+class WriteColumn:
+    name: str
+    label: str
+    type: str
+    required: bool
+    assign: bool
+    hint: str
+
+
+@dataclass(frozen=True)
+class WriteCheck:
+    when: str
+    sql: str
+    bind: tuple[str, ...]
+    into: tuple[tuple[str, str], ...]
+    missing: str
+    same: tuple[str, str, str] | None
+
+
+@dataclass(frozen=True)
+class WriteInsert:
+    sql: str
+    bind: tuple[str, ...]
+    duplicate: str
+
+
+@dataclass(frozen=True)
+class WriteAssign:
+    column: str
+    lock: int
+    sql: str
+
+
+@dataclass(frozen=True)
+class Write:
+    tool: str
+    vault_role: str
+    table: str
+    description: str
+    intro: str
+    headline: str
+    probe: str
+    examples: tuple[str, ...]
+    columns: tuple[WriteColumn, ...]
+    checks: tuple[WriteCheck, ...]
+    insert: WriteInsert
+    assign: WriteAssign | None
+
+
+@dataclass(frozen=True)
 class Connector:
     name: str
     argument: str
@@ -43,6 +98,7 @@ class Connector:
     decide: tuple[str, ...]
     tables: str
     noun: str
+    write: Write | None = None
 
 
 def connectors_dir() -> Path:
@@ -59,11 +115,51 @@ def all_connectors() -> dict[str, Connector]:
     return _cache
 
 
+def reload_connectors() -> str | None:
+    """Read the connector directory again. A bad file leaves the previous set in place."""
+    global _cache
+    try:
+        fresh = _load(connectors_dir())
+    except ConnectorError as exc:
+        return str(exc)
+    _cache = fresh
+    return None
+
+
+def parse_connector(raw: dict, filename: str = "connector.yaml") -> Connector:
+    """Raise ConnectorError when a form's document is not a connector."""
+    if not isinstance(raw, dict):
+        raise ConnectorError(f"{filename} is not a connector")
+    return _connector(raw, filename)
+
+
 def connector_for(name: str) -> Connector:
     found = all_connectors().get(str(name or ""))
     if found is None:
         raise ConnectorError(f"record {name!r} has no connector")
     return found
+
+
+def connector_to_record(name: str = "") -> Connector:
+    """The connector a record sentence writes. One write can be unnamed."""
+    if name:
+        found = connector_for(name)
+        if found.write is None:
+            raise ConnectorError(f"{found.name} does not record a row")
+        return found
+    writable = [item for item in all_connectors().values() if item.write is not None]
+    if len(writable) == 1:
+        return writable[0]
+    if not writable:
+        raise ConnectorError("no connector records a row")
+    raise ConnectorError("name the connector to record")
+
+
+def connector_for_tool(name: str) -> Connector | None:
+    for connector in all_connectors().values():
+        if connector.write is not None and connector.write.tool == name:
+            return connector
+    return None
 
 
 def id_query(connector: Connector) -> str:
@@ -169,6 +265,10 @@ def _load(root: Path) -> dict[str, Connector]:
         connector = _connector(raw, path.name)
         if connector.name in found:
             raise ConnectorError(f"two connectors use {connector.name}")
+        if connector.write is not None:
+            for other in found.values():
+                if other.write is not None and other.write.tool == connector.write.tool:
+                    raise ConnectorError(f"two connectors record with {connector.write.tool}")
         found[connector.name] = connector
     if not found:
         raise ConnectorError(f"no connectors in {root}")
@@ -200,6 +300,7 @@ def _connector(raw: dict, filename: str) -> Connector:
         decide=decide,
         tables=str(raw.get("tables") or ""),
         noun=str(raw.get("noun") or name),
+        write=_write(raw.get("write"), filename) if raw.get("write") is not None else None,
     )
 
 
@@ -255,6 +356,239 @@ def _decide(value: object, fields: tuple[str, ...], identify: set[str], filename
     return tuple(found)
 
 
+def _write(value: object, filename: str) -> Write:
+    if not isinstance(value, dict):
+        raise ConnectorError(f"{filename} write is a record")
+    tool = str(value.get("tool") or "")
+    role = str(value.get("vault_role") or "")
+    table = str(value.get("table") or "")
+    if not _NAME.match(tool) or tool in _RESERVED_TOOLS:
+        raise ConnectorError(f"{filename} write needs a tool name")
+    if not _ROLE.match(role):
+        raise ConnectorError(f"{filename} write needs a Vault role")
+    if not _NAME.match(table):
+        raise ConnectorError(f"{filename} write needs a table name")
+    description = _sentence(value.get("description"), filename, "description")
+    intro = _sentence(value.get("intro"), filename, "intro")
+    headline = _sentence(value.get("headline"), filename, "headline")
+    probe = _statement(value.get("probe"), "select", filename, "probe")
+    if _placeholders(probe):
+        raise ConnectorError(f"{filename} probe takes no values")
+    examples = _examples(value.get("examples"), filename)
+    columns = _write_columns(value.get("columns"), filename)
+    known = {column.name for column in columns}
+    checks = tuple(_check(item, known, filename) for item in _record_list(value.get("checks"), filename, "checks"))
+    assign = _assign(value.get("assign"), columns, filename)
+    insert = _insert(value.get("insert"), known, filename)
+    return Write(
+        tool=tool,
+        vault_role=role,
+        table=table,
+        description=description,
+        intro=intro,
+        headline=headline,
+        probe=probe,
+        examples=examples,
+        columns=columns,
+        checks=checks,
+        insert=insert,
+        assign=assign,
+    )
+
+
+def _sentence(value: object, filename: str, label: str) -> str:
+    text = str(value or "").strip()
+    if not text or len(text) > 600:
+        raise ConnectorError(f"{filename} write needs a {label}")
+    return text
+
+
+def _examples(value: object, filename: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not value:
+        raise ConnectorError(f"{filename} write needs examples")
+    found: list[str] = []
+    for item in value:
+        text = str(item or "").strip()
+        if not text or len(text) > 500:
+            raise ConnectorError(f"{filename} has an example that is not a sentence")
+        found.append(text)
+    return tuple(found)
+
+
+def _write_columns(value: object, filename: str) -> tuple[WriteColumn, ...]:
+    if not isinstance(value, list) or not value:
+        raise ConnectorError(f"{filename} write needs columns")
+    found: list[WriteColumn] = []
+    seen: set[str] = set()
+    assigned = False
+    for item in value:
+        if not isinstance(item, dict):
+            raise ConnectorError(f"{filename} has a write column that is not a record")
+        column = str(item.get("name") or "")
+        label = str(item.get("label") or column)
+        kind = str(item.get("type") or "")
+        if kind == "number" and item.get("integer") is True:
+            kind = "integer"
+        required = item.get("required") is True
+        assign = item.get("assign") is True
+        hint = str(item.get("hint") or "").strip()
+        if len(hint) > 200:
+            raise ConnectorError(f"{filename} write column {column or '?'} hint is too long")
+        if not _NAME.match(column) or column in seen or kind not in {"text", "number", "integer"} or not label:
+            raise ConnectorError(f"{filename} write column {column or '?'} needs a name, a label, and a type")
+        if assign and (kind != "integer" or required or assigned):
+            raise ConnectorError(f"{filename} assigns one optional whole-number column")
+        seen.add(column)
+        assigned = assigned or assign
+        found.append(WriteColumn(column, label, kind, required, assign, hint))
+    return tuple(found)
+
+
+def _record_list(value: object, filename: str, label: str) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ConnectorError(f"{filename} write {label} is a list")
+    return value
+
+
+def _check(value: object, known: set[str], filename: str) -> WriteCheck:
+    if not isinstance(value, dict):
+        raise ConnectorError(f"{filename} has a check that is not a record")
+    when = str(value.get("when") or "")
+    if when and (when not in known or not _NAME.match(when)):
+        raise ConnectorError(f"{filename} check runs when {when or '?'} is present, and that is not a write column")
+    sql = _statement(value.get("sql"), "select", filename, "check")
+    bind = _bind(value.get("bind"), known, sql, filename, "check")
+    into = _into(value.get("into"), known, filename)
+    missing = _sentence(value.get("missing"), filename, "check message")
+    same = _same(value.get("same"), known, filename)
+    return WriteCheck(when, sql, bind, into, missing, same)
+
+
+def _into(value: object, known: set[str], filename: str) -> tuple[tuple[str, str], ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, dict) or not value:
+        raise ConnectorError(f"{filename} check into is a map of names")
+    found: list[tuple[str, str]] = []
+    for dest, source in value.items():
+        target = str(dest or "")
+        origin = str(source or "")
+        if not _NAME.match(target) or not _NAME.match(origin):
+            raise ConnectorError(f"{filename} check into {target or '?'} is not a name")
+        known.add(target)
+        found.append((target, origin))
+    return tuple(found)
+
+
+def _same(value: object, known: set[str], filename: str) -> tuple[str, str, str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ConnectorError(f"{filename} check same is a record")
+    left = str(value.get("left") or "")
+    right = str(value.get("right") or "")
+    reason = _sentence(value.get("reason"), filename, "check message")
+    if left not in known or right not in known:
+        raise ConnectorError(f"{filename} check compares {left or '?'} with {right or '?'}")
+    return left, right, reason
+
+
+def _assign(value: object, columns: tuple[WriteColumn, ...], filename: str) -> WriteAssign | None:
+    named = [column for column in columns if column.assign]
+    if value is None:
+        if named:
+            raise ConnectorError(f"{filename} {named[0].name} needs an assign statement")
+        return None
+    if not isinstance(value, dict) or len(named) != 1:
+        raise ConnectorError(f"{filename} assign fills the optional whole-number column")
+    column = str(value.get("column") or "")
+    if column != named[0].name:
+        raise ConnectorError(f"{filename} assign fills {named[0].name}")
+    lock = value.get("lock")
+    if isinstance(lock, bool) or not isinstance(lock, int) or lock < 0:
+        raise ConnectorError(f"{filename} assign lock is a whole number")
+    sql = _statement(value.get("sql"), "select", filename, "assign")
+    if _placeholders(sql):
+        raise ConnectorError(f"{filename} assign takes no values")
+    return WriteAssign(column, lock, sql)
+
+
+def _insert(value: object, known: set[str], filename: str) -> WriteInsert:
+    if not isinstance(value, dict):
+        raise ConnectorError(f"{filename} write needs an insert")
+    sql = _statement(value.get("sql"), "insert", filename, "insert")
+    bind = _bind(value.get("bind"), known, sql, filename, "insert")
+    duplicate = _sentence(value.get("duplicate"), filename, "duplicate message")
+    return WriteInsert(sql, bind, duplicate)
+
+
+def _bind(value: object, known: set[str], sql: str, filename: str, label: str) -> tuple[str, ...]:
+    if value is None:
+        value = []
+    if not isinstance(value, list) or any(not isinstance(item, str) or item not in known for item in value):
+        raise ConnectorError(f"{filename} {label} binds write columns")
+    if len(value) != _placeholders(sql):
+        raise ConnectorError(f"{filename} {label} has a value for each placeholder")
+    return tuple(str(item) for item in value)
+
+
+def _statement(value: object, kind: str, filename: str, label: str) -> str:
+    text = str(value or "").strip()
+    if not text.lower().startswith(kind) or ";" in text or _BAD_PLACEHOLDER.search(text):
+        raise ConnectorError(f"{filename} {label} is one {kind.upper()}")
+    return text
+
+
+def _placeholders(sql: str) -> int:
+    return len(_PLACEHOLDER.findall(sql))
+
+
+class _Literal(str):
+    """A string PyYAML writes as a block scalar."""
+
+
+def dump_connector(raw: dict) -> str:
+    yaml = _yaml()
+    text = yaml.safe_dump(_marked(raw), sort_keys=False, allow_unicode=True, width=88)
+    return text if text.endswith("\n") else text + "\n"
+
+
+def connector_documents() -> list[dict]:
+    yaml = _yaml()
+    found: list[dict] = []
+    for path in sorted(connectors_dir().glob("*.yaml")):
+        raw = yaml.safe_load(path.read_text())
+        if isinstance(raw, dict):
+            found.append(raw)
+    return found
+
+
+def _marked(value: object) -> object:
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if item is False or item is None:
+                continue
+            if key in {"sql", "probe"} and isinstance(item, str):
+                block = item if item.endswith("\n") else item + "\n"
+                out[key] = _Literal(block)
+            else:
+                out[key] = _marked(item)
+        return out
+    if isinstance(value, list):
+        return [_marked(item) for item in value]
+    return value
+
+
 def _yaml():
     import yaml
+
+    if not getattr(yaml, "_syndic_literal", False):
+        def represent(dumper, data):
+            return dumper.represent_scalar("tag:yaml.org,2002:str", data, style="|")
+
+        yaml.add_representer(_Literal, represent, Dumper=yaml.SafeDumper)
+        yaml._syndic_literal = True
     return yaml

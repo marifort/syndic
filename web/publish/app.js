@@ -8,12 +8,14 @@
   var status = document.getElementById("status");
   var panels = {
     rules: document.getElementById("panel-rules"),
+    connectors: document.getElementById("panel-connectors"),
     users: document.getElementById("panel-users"),
     tuples: document.getElementById("panel-tuples"),
     model: document.getElementById("panel-model")
   };
   var tabs = {
     rules: document.getElementById("tab-rules"),
+    connectors: document.getElementById("tab-connectors"),
     users: document.getElementById("tab-users"),
     tuples: document.getElementById("tab-tuples"),
     model: document.getElementById("tab-model")
@@ -33,6 +35,8 @@
   var users = [];
   var modelText = "";
   var modelDirty = false;
+  var connectorData = null;
+  var connectorKey = "";
   var decisionNode = null;
   var hitText = {
     all: "Every condition has to hold. Each one that fails adds its reason.",
@@ -44,6 +48,7 @@
 
   var intros = {
     rules: "The controller saves a draft and submits it. The access reader publishes it. The form draws the decision table and the graph from the hit policy. The gateway reloads the file when every fixture passes, and the previous rules stay in place when one fails. The published YAML is rules/<id>.yaml.",
+    connectors: "The controller edits the connector file. Save checks the file and writes connectors/<name>.yaml, then the gateway reloads it. The table and the Vault role are not created here. docs/NEW_MODEL.md is that work, and ./scripts/new_model.sh starts the files.",
     users: "The access reader adds a person and the group they belong to, then submits that list. Publish writes the membership into the current OpenFGA store and policy/users.yaml. The ask screen lists that file after a refresh.",
     tuples: "The access reader submits a list, then publishes it. Publish runs the assertions on a throwaway store, then writes the current OpenFGA store and policy/tuples.yaml. The next check uses the store. A restarted OpenFGA keeps the store. A new lab start loads the file.",
     model: "The access reader saves a proposal. Check runs the assertions on a store the gateway is not using. Use on next start copies a passing proposal onto model/authorization-model.json. The running gateway keeps its current model id."
@@ -100,9 +105,88 @@
     intro.textContent = intros[tab];
     if (!catalog) return;
     if (tab === "rules") renderRules();
+    if (tab === "connectors") renderConnectors();
     if (tab === "users") renderUsers();
     if (tab === "tuples") renderTuples();
     if (tab === "model") renderModel();
+  }
+
+  function blankConnector() {
+    return {
+      name: "",
+      noun: "",
+      argument: "",
+      vault_role: "",
+      tables: "",
+      sql: "SELECT id AS id\nFROM table_name",
+      fields: [{ name: "id", label: "Id" }],
+      identify: [{ name: "id", type: "text" }],
+      decide: []
+    };
+  }
+
+  function renderConnectors() {
+    var panel = panels.connectors;
+    if (panel.dataset.key === connectorKey && panel.childElementCount) return;
+    panel.dataset.key = connectorKey;
+    panel.replaceChildren();
+    var list = el("div", { class: "list" });
+    list.appendChild(el("button", { type: "button", class: "add", text: "New connector", onclick: function () {
+      connectorKey = "new";
+      connectorData = blankConnector();
+      panel.dataset.key = "";
+      renderConnectors();
+    } }));
+    (catalog.connector_files || []).forEach(function (item) {
+      var pressed = connectorData && connectorData.name === item.name && connectorKey === item.name;
+      list.appendChild(el("button", {
+        type: "button",
+        text: item.name,
+        "aria-pressed": pressed ? "true" : "false",
+        onclick: function () {
+          connectorKey = item.name;
+          connectorData = JSON.parse(JSON.stringify(item));
+          panel.dataset.key = "";
+          renderConnectors();
+        }
+      }));
+    });
+    var editor = el("div", { class: "sheet" });
+    panel.appendChild(el("div", { class: "layout" }, [list, editor]));
+    if (!connectorData) {
+      editor.appendChild(el("p", { class: "quiet", text: "Choose a connector, or start a new one. ./scripts/new_model.sh writes the table, the Vault role, and a first file." }));
+      return;
+    }
+    var host = el("div", { class: "connector-form" });
+    editor.appendChild(host);
+    var actions = el("div", { class: "actions" });
+    actions.appendChild(el("button", { type: "button", text: "Save connector", onclick: saveConnector }));
+    editor.appendChild(actions);
+    if (!window.SyndicConnectors) {
+      host.appendChild(el("p", { class: "warn", text: "The connector form did not load. Run ./scripts/build_form.sh." }));
+      return;
+    }
+    window.SyndicConnectors.mount(host, catalog.connector_schema || {}, connectorData, function (data) {
+      connectorData = data;
+    });
+  }
+
+  function saveConnector() {
+    var person = personSelect.value;
+    if (person !== "controller") {
+      note("The controller saves a connector.", true);
+      return;
+    }
+    post("/api/connectors/save", { person: person, connector: connectorData }).then(function (result) {
+      if (!result.ok) {
+        note(result.body.error || "The connector was refused.", true);
+        return;
+      }
+      note(result.body.status || "Saved.");
+      connectorKey = (connectorData && connectorData.name) || connectorKey;
+      panels.connectors.dataset.key = "";
+      load();
+    });
   }
 
   function renderRules() {

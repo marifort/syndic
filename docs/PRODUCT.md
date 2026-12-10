@@ -227,7 +227,9 @@ A new table is a new file in `CONNECTORS_DIR` and a Vault role whose grant match
 
 Recording is the tool `record_invoice`. The lab's Record tab is on `python -m gateway demo` at port 8787, and a customer's agent replaces that screen. The tool is the same call either way. A clerk types a sentence, such as "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." The model turns that sentence into vendor, amount, purchase order, and invoice number. It does not receive the exchanged token or the workload JWT, and it does not write SQL.
 
-The screen then calls MCP `record_invoice` as Alice, with the AP agent's SPIFFE JWT. OpenFGA must allow Alice and that agent on `tool:record_invoice`. The gateway logs in to Vault as itself and mints `ap-invoice-record`, a role that can insert into `invoices` and read vendors and purchase orders. It checks that the vendor exists and that the purchase order, when named, belongs to that vendor. It inserts the row, revokes the role, and returns the stored fields. `payable` is not evaluated. Paying the vendor stays on the ask screen.
+The columns, the checks, the insert, the examples, and the sentence under the prompt are the `write` block in `connectors/invoice.yaml`. The Record screen reads that block. Replacing the file with another connector that has a write, for example a product, replaces the menu, the examples, and the columns the model is asked to fill. The receipt file has no write, so the screen does not offer a receipt. The table, the Vault role, and the OpenFGA tuples still have to exist for that file. The screen does not create them.
+
+The screen then calls MCP `record_invoice` as Alice, with the AP agent's SPIFFE JWT. OpenFGA must allow Alice and that agent on `tool:record_invoice`. The gateway logs in to Vault as itself and mints `ap-invoice-record`, the role named on that write. The role can insert into `invoices` and read vendors and purchase orders. The write checks that the vendor exists and that the purchase order, when named, belongs to that vendor, then inserts the row. The gateway revokes the role and returns the stored fields. `payable` is not evaluated. Paying the vendor stays on the ask screen.
 
 Bob has no tuple on `tool:record_invoice`. A vendor or purchase order that is not already in the ledger is refused, and the role is still revoked. An invoice number that is already used is refused.
 
@@ -402,7 +404,7 @@ The gateway process reads these variables. The lab compose file sets them. A cus
 | `RESOURCE_AUDIENCE` | `syndic`. The exchanged token and the tools require this audience |
 | `VAULT_AUDIENCE` | `vault.syndic.example`. The gateway's own workload JWT uses this when it logs in |
 | `GATEWAY_SPIFFE_ID` | `spiffe://syndic.example/workload/pay-gateway` |
-| `VAULT_RECORD_ROLE` | The Vault database role for `record_invoice`. Unset, this is `ap-invoice-record`. The match roles are not variables. They live on the connector: `ap-invoice-match` and `ap-receipt-match` |
+| `VAULT_RECORD_ROLE` | Replaces the Vault role on the `record_invoice` write. Unset, the gateway uses `vault_role` in `connectors/invoice.yaml`, which is `ap-invoice-record`. The match roles live on the connectors: `ap-invoice-match` and `ap-receipt-match` |
 
 `install` also reads `FGA_MODEL_PATH` and `FGA_ENV_FILE`. Unset, the model path is `model/authorization-model.json` beside the application, and the env file is `.state/fga.env`.
 

@@ -3,10 +3,10 @@
 
 POST /oauth/token exchanges a person's assertion and the caller JWT-SVID.
 OpenFGA must allow that person, through that workload, to enter.
-POST /mcp is the tool door. match_invoice reads the ledger through a Vault
-role, evaluates the published rule, and revokes the role before returning.
-record_invoice inserts one invoice through a separate Vault role and revokes
-that role before returning. It does not pay the invoice.
+POST /mcp is the tool door. A match tool reads the ledger through the Vault
+role on its connector, evaluates the published rule, and revokes the role
+before returning. A connector write inserts one row through the Vault role
+on that write and revokes the role before returning. It does not set payable.
 """
 from __future__ import annotations
 
@@ -21,7 +21,11 @@ from urllib import error, request
 import jwt
 import psycopg
 
-from gateway.connectors import ConnectorError, PredicateError, compile_query, connector_for
+from gateway.connectors import (
+    ConnectorError, PredicateError, all_connectors, compile_query, connector_for, connector_for_tool,
+    reload_connectors,
+)
+from gateway.record import coerce, role_for, tool_schema, write_row
 from gateway.fga import decide
 from gateway.product import snapshot
 from gateway.rules import evaluate, fill_template, load_rules, passages_for, read_rules, RuleLoadError
@@ -50,7 +54,6 @@ GATEWAY_AUDIENCE = os.environ.get("GATEWAY_AUDIENCE", "pay-gateway")
 RESOURCE_AUDIENCE = os.environ.get("RESOURCE_AUDIENCE", "syndic")
 VAULT_AUDIENCE = os.environ.get("VAULT_AUDIENCE", "vault.syndic.example")
 GATEWAY_ID = os.environ.get("GATEWAY_SPIFFE_ID", f"spiffe://{TRUST_DOMAIN}/workload/pay-gateway")
-RECORD_ROLE = os.environ.get("VAULT_RECORD_ROLE", "ap-invoice-record")
 CANARY = "compensation figures"
 
 RULES = load_rules()
@@ -142,20 +145,15 @@ def tool_list() -> list[dict]:
                 },
             },
         })
-    tools.append({
-        "name": "record_invoice",
-        "description": "Insert one invoice. The vendor must already be in the ledger. A purchase order, when given, must belong to that vendor. This does not pay the invoice.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "vendor": {"type": "string"},
-                "amount": {"type": "number"},
-                "po_id": {"type": "integer"},
-                "invoice_id": {"type": "integer"},
-            },
-            "required": ["vendor", "amount"],
-        },
-    })
+    for connector in all_connectors().values():
+        write = connector.write
+        if write is None:
+            continue
+        tools.append({
+            "name": write.tool,
+            "description": write.description,
+            "inputSchema": tool_schema(write),
+        })
     return tools
 
 
@@ -234,74 +232,6 @@ def _row_facts(connector, row: dict) -> list[dict]:
     return facts
 
 
-def as_amount(value: object) -> Decimal | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        amount = Decimal(str(value))
-    except Exception:
-        return None
-    if not amount.is_finite() or amount <= 0 or amount > Decimal("1000000000000"):
-        return None
-    return amount
-
-
-def as_optional_id(value: object, field: str) -> tuple[int | None, str | None]:
-    if value is None:
-        return None, None
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        return None, f"{field} must be an integer"
-    return value, None
-
-
-def write_invoice(username: str, password: str, person: str, vendor: str, amount: Decimal, po_id: int | None, invoice_id: int | None) -> dict:
-    with psycopg.connect(
-        host=PGHOST, port=PGPORT, dbname=PGDATABASE, user=username, password=password,
-        connect_timeout=5, options="-c statement_timeout=3000",
-    ) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT set_config('application_name', %s, false)", (person,))
-            seen = cur.fetchone()
-            application_name = "" if seen is None else str(seen[0])
-            if application_name != person:
-                raise RuntimeError("database session was not stamped with the person")
-            cur.execute("SELECT id, name FROM vendors WHERE lower(name) = lower(%s)", (vendor,))
-            found = cur.fetchone()
-            if found is None:
-                return {"recorded": False, "reason": f"vendor {vendor} is not in the ledger", "application_name": application_name}
-            vendor_id, vendor_name = int(found[0]), str(found[1])
-            if po_id is not None:
-                cur.execute("SELECT vendor_id FROM purchase_orders WHERE id = %s", (po_id,))
-                po = cur.fetchone()
-                if po is None:
-                    return {"recorded": False, "reason": f"purchase order {po_id} is not in the ledger", "application_name": application_name}
-                if int(po[0]) != vendor_id:
-                    return {"recorded": False, "reason": f"purchase order {po_id} belongs to a different vendor", "application_name": application_name}
-            chosen = invoice_id
-            if chosen is None:
-                cur.execute("SELECT pg_advisory_xact_lock(4410)")
-                cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM invoices")
-                chosen = int(cur.fetchone()[0])
-            try:
-                cur.execute(
-                    "INSERT INTO invoices (id, vendor_id, po_id, amount) VALUES (%s, %s, %s, %s)",
-                    (chosen, vendor_id, po_id, amount),
-                )
-            except psycopg.errors.UniqueViolation:
-                conn.rollback()
-                return {"recorded": False, "reason": f"invoice {chosen} is already in the ledger", "application_name": application_name}
-            return {
-                "recorded": True,
-                "invoice_id": chosen,
-                "vendor": vendor_name,
-                "amount": str(amount),
-                "po_id": po_id,
-                "application_name": application_name,
-            }
-
-
 def reload_published() -> str | None:
     try:
         fresh = read_rules()
@@ -370,6 +300,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/mcp":
             self._mcp()
+            return
+        if self.path == "/connectors/reload":
+            length = int(self.headers.get("Content-Length", "0"))
+            if length:
+                self.rfile.read(length)
+            err = reload_connectors()
+            if err:
+                self._send(400, {"error": err})
+                return
+            self._send(200, {"status": "ok", "connectors": sorted(all_connectors())})
             return
         if self.path == "/rules/reload":
             length = int(self.headers.get("Content-Length", "0"))
@@ -489,8 +429,9 @@ class Handler(BaseHTTPRequestHandler):
         if name == "list_decisions":
             self._decisions(msg_id, subject, actor, role)
             return
-        if name == "record_invoice":
-            self._record(msg_id, subject, actor, role, arguments)
+        recording = connector_for_tool(name)
+        if recording is not None:
+            self._record(msg_id, subject, actor, role, recording, arguments)
             return
         if name in RULES:
             self._match(msg_id, subject, actor, role, RULES[name], arguments)
@@ -732,22 +673,21 @@ class Handler(BaseHTTPRequestHandler):
         )
         self._tool_ok(msg_id, body)
 
-    def _record(self, msg_id, subject: str, actor: str, role: str, arguments: dict) -> None:
-        tool_ok, tool_reason, hops = decide(subject, actor, role, "asker", "executor", "allowed_group", "tool:record_invoice")
+    def _record(self, msg_id, subject: str, actor: str, role: str, connector, arguments: dict) -> None:
+        write = connector.write
+        vault_role = role_for(write)
+        tool_ok, tool_reason, hops = decide(subject, actor, role, "asker", "executor", "allowed_group", f"tool:{write.tool}")
         if not tool_ok:
-            self._block(subject, actor, role, tool_reason, "record_invoice", hops)
+            self._block(subject, actor, role, tool_reason, write.tool, hops)
             self._deny(msg_id, tool_reason, hops)
             return
-        vendor = str(arguments.get("vendor") or "").strip()
-        amount = as_amount(arguments.get("amount"))
-        po_id, po_err = as_optional_id(arguments.get("po_id"), "po_id") if "po_id" in arguments else (None, None)
-        invoice_id, id_err = as_optional_id(arguments.get("invoice_id"), "invoice_id") if "invoice_id" in arguments else (None, None)
-        if not vendor or len(vendor) > 80 or amount is None or po_err or id_err:
-            reason = po_err or id_err or "vendor and a positive amount are required"
-            self._block(subject, actor, role, reason, "record_invoice", hops)
-            self._tool_error(msg_id, reason)
+        values, problem = coerce(write, arguments)
+        if problem:
+            self._block(subject, actor, role, problem, write.tool, hops)
+            self._tool_error(msg_id, problem)
             return
         username = ""
+        password = ""
         lease_id = ""
         token = ""
         try:
@@ -760,11 +700,11 @@ class Handler(BaseHTTPRequestHandler):
                 f"Gateway workload JWT for audience {VAULT_AUDIENCE}", GATEWAY_ID,
             ))
             token = vault_login(svid)
-            username, password, lease_id = vault_creds(token, RECORD_ROLE)
-            outcome = write_invoice(username, password, subject, vendor, amount, po_id, invoice_id)
+            username, password, lease_id = vault_creds(token, vault_role)
+            outcome = write_row(write, username, password, subject, values)
             vault_revoke(token, lease_id)
             hops.append(hop(
-                "vault", subject, RECORD_ROLE, "INSERT", "invoices", "allow",
+                "vault", subject, vault_role, "INSERT", write.table, "allow",
                 "Credential revoked before the result returned.", GATEWAY_ID,
             ))
         except Exception as exc:  # noqa: BLE001
@@ -775,10 +715,10 @@ class Handler(BaseHTTPRequestHandler):
                     pass
             if username:
                 ROLE_PATH.write_text(username + "\n")
-            hops.append(hop("vault", subject, RECORD_ROLE, "INSERT", "invoices", "error", str(exc), GATEWAY_ID))
+            hops.append(hop("vault", subject, vault_role, "INSERT", write.table, "error", str(exc), GATEWAY_ID))
             audit({
-                "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": "record_invoice",
-                "decision": "error", "reason": str(exc), "vault_login": bool(token), "vault_role": RECORD_ROLE,
+                "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": write.tool,
+                "decision": "error", "reason": str(exc), "vault_login": bool(token), "vault_role": vault_role,
                 "lease_id": lease_id, "hops": hops,
             })
             print(f"error: {exc}", flush=True)
@@ -787,15 +727,12 @@ class Handler(BaseHTTPRequestHandler):
         ROLE_PATH.write_text(username + "\n")
         recorded = bool(outcome.get("recorded"))
         reason = str(outcome.get("reason") or "")
+        stored = outcome.get("values") if isinstance(outcome.get("values"), dict) else {}
         ledger = "Row written. Credential revoked before the result returned."
         if not recorded:
             ledger = f"{reason}. Credential revoked before the result returned."
         body = {
             "recorded": recorded,
-            "invoice_id": outcome.get("invoice_id"),
-            "vendor": outcome.get("vendor") or vendor,
-            "amount": outcome.get("amount") or str(amount),
-            "po_id": outcome.get("po_id", po_id),
             "on_behalf_of": subject,
             "db_application_name": outcome.get("application_name"),
             "authorization": tool_reason,
@@ -803,21 +740,24 @@ class Handler(BaseHTTPRequestHandler):
             "payroll_opened": False,
             "user": subject,
             "role": role,
+            "noun": connector.noun,
+            "tool": write.tool,
             "hops": hops,
         }
+        body.update(stored)
         encoded = json.dumps(body)
         if any(secret and secret in encoded for secret in (username, lease_id, password)):
             self._tool_error(msg_id, "response included a secret", status=500)
             return
-        audit({
-            "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": "record_invoice",
+        audit_row = {
+            "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": write.tool,
             "decision": "allow", "recorded": recorded, "payable": "not evaluated",
-            "authorization": tool_reason, "vault_login": True, "vault_role": RECORD_ROLE,
-            "row_count": 1 if recorded else 0, "ledger": ledger,
-            "invoice_id": body.get("invoice_id"), "vendor": body["vendor"],
-            "amount": body["amount"], "po_id": body.get("po_id"), "reason": reason, "hops": hops,
-        })
-        print(f"record_invoice {body.get('invoice_id')} recorded={recorded} role revoked", flush=True)
+            "authorization": tool_reason, "vault_login": True, "vault_role": vault_role,
+            "row_count": 1 if recorded else 0, "ledger": ledger, "reason": reason, "hops": hops,
+        }
+        audit_row.update(stored)
+        audit(audit_row)
+        print(f"{write.tool} {stored.get(connector.argument)} recorded={recorded} role revoked", flush=True)
         self._tool_ok(msg_id, body)
 
     def _decisions(self, msg_id, subject: str, actor: str, role: str) -> None:

@@ -41,8 +41,7 @@ services:
       POSTGRES_USER: payables
       POSTGRES_PASSWORD: payables-lab
       POSTGRES_DB: payables
-    volumes:
-      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    volumes: []
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U payables -d payables"]
       interval: 2s
@@ -113,6 +112,7 @@ services:
       RESOURCE_AUDIENCE: syndic
       VAULT_AUDIENCE: vault.syndic.example
       GATEWAY_SPIFFE_ID: spiffe://syndic.example/workload/pay-gateway
+      VAULT_RECORD_ROLE: ap-invoice-record
     volumes:
       - ./gateway:/opt/app/gateway:ro
       - ./rules:/opt/app/rules:ro
@@ -203,7 +203,7 @@ services:
     volumes:
       - ./gateway:/opt/app/gateway:ro
       - ./rules:/opt/app/rules
-      - ./connectors:/opt/app/connectors:ro
+      - ./connectors:/opt/app/connectors
       - ./policy:/opt/app/policy
       - ./history:/opt/app/history
       - ./model:/opt/app/model

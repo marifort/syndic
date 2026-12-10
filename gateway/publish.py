@@ -10,12 +10,19 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import error, request
 
 from gateway.authz_data import EXPECT, RELATIONS, load_tuples, load_users
-from gateway.connectors import all_connectors
+from gateway.connectors import (
+    ConnectorError,
+    connector_documents,
+    connectors_dir,
+    dump_connector,
+    parse_connector,
+)
 from gateway.fga_admin import FgaError
 from gateway.history import archive
 from gateway.policy import (
@@ -93,6 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/users/submit": lambda: save_users_draft(person, payload, "pending_review"),
             "/api/users/reject": lambda: reject_users(person),
             "/api/users/publish": lambda: publish_user_draft(person),
+            "/api/connectors/save": lambda: save_connector(person, payload.get("connector")),
             "/api/model/save": lambda: save_model(person, payload.get("model")),
             "/api/model/check": lambda: check_model(person),
             "/api/model/stage": lambda: stage_model(person),
@@ -119,6 +127,7 @@ class Handler(BaseHTTPRequestHandler):
         kind = {
             "index.html": "text/html; charset=utf-8",
             "app.js": "text/javascript; charset=utf-8",
+            "connector-form.js": "text/javascript; charset=utf-8",
             "styles.css": "text/css; charset=utf-8",
             "marifort-company-badge.png": "image/png",
         }.get(name)
@@ -166,9 +175,11 @@ def state() -> dict:
             {"id": "auditor", "label": "auditor · access"},
         ],
         "connectors": [
-            {"name": connector.name, "fields": list(connector.fields)}
-            for connector in all_connectors().values()
+            {"name": str(item.get("name") or ""), "fields": _field_names(item)}
+            for item in connector_documents()
         ],
+        "connector_files": connector_documents(),
+        "connector_schema": _connector_schema(),
         "ops": list(OPS),
         "hits": list(HITS),
         "relations": [
@@ -323,6 +334,65 @@ def _user_error() -> str:
     except (FileNotFoundError, ValueError) as exc:
         return str(exc)
     return ""
+
+
+def save_connector(person: str, raw: object) -> tuple[int, dict]:
+    if person not in RULE_AUTHORS:
+        return 400, {"error": "The controller saves a connector."}
+    if not isinstance(raw, dict):
+        return 400, {"error": "connector is a record"}
+    prepared = _prepare_connector(raw)
+    name = str(prepared.get("name") or "")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+        return 400, {"error": "the connector name is a short lowercase word"}
+    filename = f"{name}.yaml"
+    try:
+        parse_connector(prepared, filename)
+        text = dump_connector(prepared)
+        import yaml
+        loaded = yaml.safe_load(text)
+        parse_connector(loaded, filename)
+    except ConnectorError as exc:
+        return 400, {"error": str(exc)}
+    path = connectors_dir() / filename
+    previous = path.read_text() if path.is_file() else None
+    archive("connectors", name, previous, text, ".yaml")
+    path.write_text(text)
+    gateway_error = _reload(f"{GATEWAY}/connectors/reload")
+    web_error = _reload(f"{WEB}/api/connectors/reload")
+    message = f"Saved connectors/{filename}."
+    if gateway_error:
+        message += f" The gateway did not reload: {gateway_error}"
+    if web_error:
+        message += f" The record screen did not reload: {web_error}"
+    else:
+        message += " The gateway reloaded the file. The table and the Vault role still have to exist before a question can read it."
+    return 200, {"status": message, "connector": loaded}
+
+
+def _prepare_connector(raw: dict) -> dict:
+    prepared = dict(raw)
+    write = prepared.get("write")
+    if not isinstance(write, dict) or not str(write.get("tool") or "").strip():
+        prepared.pop("write", None)
+    return prepared
+
+
+def _field_names(raw: dict) -> list[str]:
+    names = []
+    for item in raw.get("fields") or []:
+        if isinstance(item, dict) and item.get("name"):
+            names.append(str(item["name"]))
+        elif isinstance(item, str):
+            names.append(item)
+    return names
+
+
+def _connector_schema() -> dict:
+    path = connectors_dir() / "connector.schema.json"
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text())
 
 
 def save_model(person: str, raw: object) -> tuple[int, dict]:

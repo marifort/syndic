@@ -1,0 +1,4 @@
+# role  creation statements  revocation statements
+ap-invoice-match creation.sql revocation.sql
+ap-invoice-record record_creation.sql record_revocation.sql
+ap-receipt-match receipt_creation.sql receipt_revocation.sql

@@ -15,6 +15,7 @@
       <a class="jump" href="http://127.0.0.1:8787#decisions">Decisions</a>
       <div class="tabs" role="tablist" aria-label="Policy">
         <button type="button" role="tab" id="tab-rules" aria-controls="panel-rules" aria-selected="true">Rules</button>
+        <button type="button" role="tab" id="tab-connectors" aria-controls="panel-connectors" aria-selected="false">Connectors</button>
         <button type="button" role="tab" id="tab-users" aria-controls="panel-users" aria-selected="false">Users</button>
         <button type="button" role="tab" id="tab-tuples" aria-controls="panel-tuples" aria-selected="false">Tuples</button>
         <button type="button" role="tab" id="tab-model" aria-controls="panel-model" aria-selected="false">Model</button>
@@ -26,11 +27,13 @@
     <p class="quiet" id="intro"></p>
     <p class="status" id="status" hidden></p>
     <section id="panel-rules" role="tabpanel" aria-labelledby="tab-rules"></section>
+    <section id="panel-connectors" role="tabpanel" aria-labelledby="tab-connectors" hidden></section>
     <section id="panel-users" role="tabpanel" aria-labelledby="tab-users" hidden></section>
     <section id="panel-tuples" role="tabpanel" aria-labelledby="tab-tuples" hidden></section>
     <section id="panel-model" role="tabpanel" aria-labelledby="tab-model" hidden></section>
     <footer class="legal">© 2026 Marifort</footer>
   </div>
+  <script src="connector-form.js?v=1.2"></script>
   <script src="app.js"></script>
 </body>
 </html>

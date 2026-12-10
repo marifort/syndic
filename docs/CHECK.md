@@ -43,7 +43,7 @@ For each role below, Vault then creates a Postgres user. The user has a generate
 
 The name on the line is the Vault role. The generated Postgres user is not printed, and neither is the password or the lease id. Invoice id 0 and receipt id 0 are not rows in the ledger. An empty result is success. The query has to be one that role is allowed to run. A missing role, a login Vault rejects, or a query the login cannot run is `refuse:`.
 
-`ap-invoice-match` and `ap-receipt-match` are the roles on the connectors. A published rule names a connector, and the check mints that connector's role once. `ap-invoice-record` is the role `record_invoice` uses. The check mints it even though no rule file names it. The record query does not insert a row.
+`ap-invoice-match` and `ap-receipt-match` are the roles on the connectors. A published rule names a connector, and the check mints that connector's role once. `ap-invoice-record` is the `vault_role` on the invoice write. The check mints each write role even though no rule file names it. The probe is `probe` on that write, and for `ap-invoice-record` the check config can replace it with `record_probe`. The probe does not insert a row.
 
 ## What revoked means
 

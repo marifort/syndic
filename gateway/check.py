@@ -44,7 +44,7 @@ class Periphery:
         self.tuples_mode = "file"
         self.expectations = list(EXPECT)
         self.closed = ("payroll",)
-        self.tools = FIXED_TOOLS
+        self.tools = _with_record_tools(FIXED_TOOLS)
         self.canary = _default_canary()
         self.vault_addr = os.environ.get("VAULT_ADDR", "")
         self.login_role = os.environ.get("VAULT_LOGIN_ROLE", "pay-gateway")
@@ -400,12 +400,35 @@ def _live_vault(rules: dict[str, dict], cfg: Periphery) -> tuple[list[str], list
             f"cannot run the {connector.name} query", notes, found, cfg.vault_addr, ledger,
             set(connector.fields),
         )
+    from gateway.record import role_for
+    for connector in all_connectors().values():
+        write = connector.write
+        if write is None:
+            continue
+        role = role_for(write)
+        if role in probed:
+            continue
+        probed.add(role)
+        probe = cfg.record_probe if role == cfg.record_role else write.probe
+        _mint(
+            token, role, probe, (),
+            "cannot run the record lookup", notes, found, cfg.vault_addr, ledger,
+        )
     if cfg.record_role not in probed:
         _mint(
             token, cfg.record_role, cfg.record_probe, (),
             "cannot run the record lookup", notes, found, cfg.vault_addr, ledger,
         )
     return notes, found
+
+
+def _with_record_tools(tools: tuple[str, ...]) -> tuple[str, ...]:
+    names = list(tools)
+    for connector in all_connectors().values():
+        write = connector.write
+        if write is not None and write.tool not in names:
+            names.append(write.tool)
+    return tuple(names)
 
 
 def _mint(

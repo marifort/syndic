@@ -54,18 +54,20 @@
 
     <div id="panel-record" role="tabpanel" aria-labelledby="tab-record" hidden>
       <form id="record-form" class="ask-form">
+        <div class="caller">
+          <label class="field" for="record-kind">Record
+            <select id="record-kind" name="record"></select>
+          </label>
+        </div>
         <label class="kicker" for="prompt">Prompt</label>
-        <textarea id="prompt" name="prompt" maxlength="500" rows="3" required placeholder="Record invoice 4416 for Northwind, 640 dollars, purchase order 900."></textarea>
+        <textarea id="prompt" name="prompt" maxlength="500" rows="3" required placeholder=""></textarea>
         <div class="ask-row">
-          <button type="submit" id="record-submit">Record</button>
+          <button type="submit" id="record-submit" disabled>Record</button>
         </div>
       </form>
-      <p class="quiet intro">The model fills in the invoice. The gateway writes the row through MCP, as the AP agent, with a Vault credential it revokes before the answer returns. This screen does not pay the invoice.</p>
+      <p class="quiet intro" id="record-intro"></p>
       <p class="kicker" id="ex-label">Examples</p>
-      <div class="prompts" id="record-prompts" role="group" aria-labelledby="ex-label">
-        <button type="button" data-prompt="Record invoice 4416 for Northwind, 640 dollars, purchase order 900.">Record invoice 4416 for Northwind, 640 dollars, purchase order 900.</button>
-        <button type="button" data-prompt="Add an invoice for Contoso for 400 dollars with no purchase order.">Add an invoice for Contoso for 400 dollars with no purchase order.</button>
-      </div>
+      <div class="prompts" id="record-prompts" role="group" aria-labelledby="ex-label"></div>
       <p class="status" id="record-status" hidden></p>
       <div id="record-thread" class="thread" aria-live="polite"></div>
     </div>

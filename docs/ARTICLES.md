@@ -296,7 +296,7 @@ flowchart TD
   said --> fields --> allow --> insert --> stored
 ```
 
-The agent calls `record_invoice` as Alice, with the accounts-payable agent's SPIFFE JWT. OpenFGA has to allow Alice and that agent on `tool:record_invoice`. Syndic logs in to Vault as itself and mints `ap-invoice-record`. That role can insert into `invoices` and read vendors and purchase orders. It is a different role from `ap-invoice-match`, which is the role the pay connector uses to read. The match roles live on the connector files. The record role is the variable `VAULT_RECORD_ROLE`, and when that variable is unset the name is `ap-invoice-record`.
+The agent calls `record_invoice` as Alice, with the accounts-payable agent's SPIFFE JWT. OpenFGA has to allow Alice and that agent on `tool:record_invoice`. Syndic logs in to Vault as itself and mints `ap-invoice-record`. That role can insert into `invoices` and read vendors and purchase orders. It is a different role from `ap-invoice-match`, which is the role the pay connector uses to read. The match role and the record role both live on the connector file. The invoice write names `ap-invoice-record`. `VAULT_RECORD_ROLE`, when set, replaces that role for `record_invoice`.
 
 Syndic stamps the session with the person's name. It checks that the vendor exists and that the purchase order, when named, belongs to that vendor. It inserts the row, tells Vault to revoke the role, and returns the stored fields. The password, the role name, and any lease id stay out of that result. `payable` is not evaluated on this call. The invoice is in the ledger. Whether it can be paid is a question for `ap.pay`.
 

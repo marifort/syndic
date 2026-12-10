@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Register every Vault database role named in policies/roles.list.
+# A new model appends a line there. Run this again after that line exists.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
@@ -10,21 +12,44 @@ v() {
     vault vault "$@"
 }
 
-echo "Writing the database policy and the jwt auth method."
-docker compose cp policies/ap-invoice-match.hcl vault:/tmp/ap-invoice-match.hcl
-docker compose cp policies/ap-invoice-record.hcl vault:/tmp/ap-invoice-record.hcl
-docker compose cp policies/ap-receipt-match.hcl vault:/tmp/ap-receipt-match.hcl
-docker compose cp policies/creation.sql vault:/tmp/creation.sql
-docker compose cp policies/revocation.sql vault:/tmp/revocation.sql
-docker compose cp policies/record_creation.sql vault:/tmp/record_creation.sql
-docker compose cp policies/record_revocation.sql vault:/tmp/record_revocation.sql
-docker compose cp policies/receipt_creation.sql vault:/tmp/receipt_creation.sql
-docker compose cp policies/receipt_revocation.sql vault:/tmp/receipt_revocation.sql
+if [[ ! -f .state/jwt-pub.pem ]]; then
+  echo "Missing .state/jwt-pub.pem. Run ./scripts/bootstrap.sh, which exports it." >&2
+  exit 1
+fi
+
 docker compose cp .state/jwt-pub.pem vault:/tmp/jwt-pub.pem
 
-v policy write ap-invoice-match /tmp/ap-invoice-match.hcl
-v policy write ap-invoice-record /tmp/ap-invoice-record.hcl
-v policy write ap-receipt-match /tmp/ap-receipt-match.hcl
+ROLES=()
+CREATIONS=()
+REVOCATIONS=()
+while read -r role creation revocation extra; do
+  [[ -z "${role}" || "${role}" == \#* ]] && continue
+  if [[ -n "${extra:-}" ]]; then
+    echo "policies/roles.list: ${role} has too many fields" >&2
+    exit 1
+  fi
+  if [[ ! -f "policies/${role}.hcl" || ! -f "policies/${creation}" || ! -f "policies/${revocation}" ]]; then
+    echo "policies/roles.list: ${role} is missing its policy or its SQL" >&2
+    exit 1
+  fi
+  ROLES+=("${role}")
+  CREATIONS+=("${creation}")
+  REVOCATIONS+=("${revocation}")
+done < policies/roles.list
+
+if [[ ${#ROLES[@]} -eq 0 ]]; then
+  echo "policies/roles.list has no roles" >&2
+  exit 1
+fi
+
+JOINED="$(IFS=,; echo "${ROLES[*]}")"
+echo "Writing ${JOINED}."
+
+for role in "${ROLES[@]}"; do
+  docker compose cp "policies/${role}.hcl" "vault:/tmp/${role}.hcl"
+  v policy write "${role}" "/tmp/${role}.hcl"
+done
+
 v auth enable jwt >/dev/null 2>&1 || true
 v write auth/jwt/config "jwt_validation_pubkeys=@/tmp/jwt-pub.pem"
 v write auth/jwt/role/pay-gateway \
@@ -32,7 +57,7 @@ v write auth/jwt/role/pay-gateway \
   bound_audiences=vault.syndic.example \
   bound_subject="spiffe://syndic.example/workload/pay-gateway" \
   user_claim=sub \
-  token_policies="ap-invoice-match,ap-invoice-record,ap-receipt-match" \
+  token_policies="${JOINED}" \
   token_ttl=2m \
   token_explicit_max_ttl=2m
 
@@ -40,41 +65,27 @@ echo "Configuring the database secrets engine."
 v secrets enable database >/dev/null 2>&1 || true
 v write database/config/payables \
   plugin_name=postgresql-database-plugin \
-  allowed_roles="ap-invoice-match,ap-invoice-record,ap-receipt-match" \
+  allowed_roles="${JOINED}" \
   connection_url='postgresql://{{username}}:{{password}}@postgres:5432/payables?sslmode=disable' \
   username=vault \
   password=vault-lab-password
-v write database/roles/ap-invoice-match \
-  db_name=payables \
-  "creation_statements=@/tmp/creation.sql" \
-  "revocation_statements=@/tmp/revocation.sql" \
-  default_ttl=2m \
-  max_ttl=2m
-v write database/roles/ap-invoice-record \
-  db_name=payables \
-  "creation_statements=@/tmp/record_creation.sql" \
-  "revocation_statements=@/tmp/record_revocation.sql" \
-  default_ttl=2m \
-  max_ttl=2m
-v write database/roles/ap-receipt-match \
-  db_name=payables \
-  "creation_statements=@/tmp/receipt_creation.sql" \
-  "revocation_statements=@/tmp/receipt_revocation.sql" \
-  default_ttl=2m \
-  max_ttl=2m
 
-JSON="$(v read -format=json database/creds/ap-invoice-match)"
-LEASE="$(jq -r .lease_id <<<"${JSON}")"
-USER="$(jq -r .data.username <<<"${JSON}")"
-v lease revoke "${LEASE}" >/dev/null
-echo "engine check: minted ${USER} and revoked ${LEASE}"
-JSON="$(v read -format=json database/creds/ap-invoice-record)"
-LEASE="$(jq -r .lease_id <<<"${JSON}")"
-USER="$(jq -r .data.username <<<"${JSON}")"
-v lease revoke "${LEASE}" >/dev/null
-echo "record check: minted ${USER} and revoked ${LEASE}"
-JSON="$(v read -format=json database/creds/ap-receipt-match)"
-LEASE="$(jq -r .lease_id <<<"${JSON}")"
-USER="$(jq -r .data.username <<<"${JSON}")"
-v lease revoke "${LEASE}" >/dev/null
-echo "receipt check: minted ${USER} and revoked ${LEASE}"
+for i in "${!ROLES[@]}"; do
+  role="${ROLES[$i]}"
+  docker compose cp "policies/${CREATIONS[$i]}" "vault:/tmp/${role}.creation.sql"
+  docker compose cp "policies/${REVOCATIONS[$i]}" "vault:/tmp/${role}.revocation.sql"
+  v write "database/roles/${role}" \
+    db_name=payables \
+    "creation_statements=@/tmp/${role}.creation.sql" \
+    "revocation_statements=@/tmp/${role}.revocation.sql" \
+    default_ttl=2m \
+    max_ttl=2m
+done
+
+for role in "${ROLES[@]}"; do
+  JSON="$(v read -format=json "database/creds/${role}")"
+  LEASE="$(jq -r .lease_id <<<"${JSON}")"
+  USER="$(jq -r .data.username <<<"${JSON}")"
+  v lease revoke "${LEASE}" >/dev/null
+  echo "minted ${role} as ${USER} and revoked ${LEASE}"
+done

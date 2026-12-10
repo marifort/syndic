@@ -54,6 +54,9 @@ docker compose exec -T spire-agent /opt/spire/bin/spire-agent healthcheck \
   -socketPath /opt/spire/sockets/agent/api.sock
 docker compose up -d --wait postgres vault openfga
 
+echo "   Applying ledger migrations."
+./scripts/migrate.sh
+
 echo "6. Registering workloads by Unix uid."
 server entry create -parentID "${NODE_ID}" -spiffeID "spiffe://${TD}/workload/ap-agent" \
   -selector unix:uid:1001 -jwtSVIDTTL 120 >/dev/null

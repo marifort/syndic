@@ -111,6 +111,35 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .expectations { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
 .warn { color: var(--false); }
+.connector-form { display: flex; flex-direction: column; gap: 12px; }
+.connector-form .control, .connector-form label.control { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; color: var(--muted); }
+.connector-form .label, .connector-form legend { color: var(--ink); }
+.connector-form .description, .connector-form .error { color: var(--muted); font-size: 13px; }
+.connector-form .error { color: var(--false); }
+.connector-form input, .connector-form select, .connector-form textarea {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: var(--ink);
+  width: 100%;
+  box-sizing: border-box;
+}
+.connector-form textarea { min-height: 96px; resize: vertical; }
+.connector-form fieldset {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 0 0 12px;
+  padding: 12px;
+}
+.connector-form .map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
+.connector-form button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
 @media (max-width: 800px) {
   .layout, .condition, .condition.is-expr, .tuple, .person, .fixture .row-fields, .grid, .graph { grid-template-columns: minmax(0, 1fr); }
   .graph-arrow { padding-top: 0; }

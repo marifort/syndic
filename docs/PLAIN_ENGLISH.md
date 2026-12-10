@@ -237,7 +237,7 @@ sequenceDiagram
 
 ## What the record screen does
 
-The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The model reads the sentence and calls `record_invoice` with the vendor, the amount, the purchase order, and the invoice number. The screen then sends that call. The model does not see the token or the workload JWT, and it does not write SQL. Recording an invoice does not set `payable` and does not accept a receipt.
+The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The menu, the examples, and the columns come from the `write` block on the connector. The invoice file is the one write in this lab. The model reads the sentence and calls `record_invoice` with the vendor, the amount, the purchase order, and the invoice number. The screen then sends that call. The model does not see the token or the workload JWT, and it does not write SQL. Recording an invoice does not set `payable` and does not accept a receipt.
 
 ```mermaid
 flowchart LR

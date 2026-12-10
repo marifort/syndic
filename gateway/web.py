@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib import error, request
 
 from gateway.authz_data import load_users
-from gateway.connectors import connector_for
+from gateway.connectors import ConnectorError, connector_for, reload_connectors
 from gateway.rules import load_rules, swap_rules
 from gateway.spiffe import fetch_svid
 from gateway.tokens import TOKEN_EXCHANGE, mint_user_assertion
@@ -64,8 +64,7 @@ RULES = load_rules()
 PREDICATE_SYSTEM = (
     "You name ledger rows. Return only a JSON object with a where list. "
     "Each item has column, op, and value. op is eq or contains. "
-    "Use eq for a number. A number in the question is the amount or the quantity. "
-    "Use contains for text, with one word or a short phrase that names a vendor or a description. "
+    "Use eq for a number column. Use contains for a text column, with one word or a short phrase taken from the question. "
     "Use only the columns in the request. "
     "Do not invent a text filter from words that only say a value is missing. "
     "If the question names none of the columns, return {\"where\":[]}."
@@ -515,6 +514,16 @@ class Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         if self._policy(path, query, "POST"):
             return
+        if self.path == "/api/connectors/reload":
+            length = int(self.headers.get("Content-Length", "0"))
+            if length:
+                self.rfile.read(length)
+            err = reload_connectors()
+            if err:
+                self._json(400, {"error": err})
+                return
+            self._json(200, {"status": "ok"})
+            return
         if self.path == "/api/rules/reload":
             length = int(self.headers.get("Content-Length", "0"))
             if length:
@@ -547,9 +556,12 @@ class Handler(BaseHTTPRequestHandler):
             if not prompt or len(prompt) > 500:
                 self._json(400, {"error": "prompt is required"})
                 return
+            record_name = str(payload.get("record") or "").strip()
             from gateway.intake import record as record_prompt
             try:
-                self._json(200, record_prompt(prompt))
+                self._json(200, record_prompt(prompt, record_name))
+            except ConnectorError as exc:
+                self._json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001
                 self._json(500, {"error": str(exc)})
             return

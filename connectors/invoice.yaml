@@ -30,3 +30,41 @@ decide:
   - vendor_status
   - po_id
   - po_remaining
+write:
+  tool: record_invoice
+  vault_role: ap-invoice-record
+  table: invoices
+  description: Insert one invoice. The vendor must already be in the ledger. A purchase order, when given, must belong to that vendor. This does not pay the invoice.
+  intro: The model fills in the invoice. The gateway writes the row through MCP, as the AP agent, with a Vault credential it revokes before the answer returns. This screen does not pay the invoice.
+  headline: Invoice {invoice_id} recorded
+  probe: SELECT id FROM vendors LIMIT 1
+  examples:
+    - Record invoice 4416 for Northwind, 640 dollars, purchase order 900.
+    - Add an invoice for Contoso for 400 dollars with no purchase order.
+  columns:
+    - {name: vendor, label: Vendor, type: text, required: true, hint: "the vendor name"}
+    - {name: amount, label: Amount, type: number, required: true, hint: "a number, without a currency sign"}
+    - {name: po_id, label: Purchase order, type: number, integer: true, hint: "the purchase order number, or null when the sentence has no purchase order"}
+    - {name: invoice_id, label: Invoice, type: number, integer: true, assign: true, hint: "the invoice number when the sentence gives one, otherwise null"}
+  assign:
+    column: invoice_id
+    lock: 4410
+    sql: SELECT COALESCE(MAX(id), 0) + 1 FROM invoices
+  checks:
+    - sql: SELECT id, name FROM vendors WHERE lower(name) = lower(%s)
+      bind: [vendor]
+      into: {vendor_id: id, vendor: name}
+      missing: vendor {vendor} is not in the ledger
+    - when: po_id
+      sql: SELECT vendor_id FROM purchase_orders WHERE id = %s
+      bind: [po_id]
+      into: {po_vendor_id: vendor_id}
+      missing: purchase order {po_id} is not in the ledger
+      same:
+        left: po_vendor_id
+        right: vendor_id
+        reason: purchase order {po_id} belongs to a different vendor
+  insert:
+    sql: INSERT INTO invoices (id, vendor_id, po_id, amount) VALUES (%s, %s, %s, %s)
+    bind: [invoice_id, vendor_id, po_id, amount]
+    duplicate: invoice {invoice_id} is already in the ledger

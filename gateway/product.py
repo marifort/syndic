@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 
-from gateway.connectors import connector_for
+from gateway.connectors import all_connectors, connector_for
 
 SECRETS = {"IDP_JWT_SECRET", "OBO_JWT_SECRET"}
 
@@ -41,6 +41,7 @@ def snapshot(rules: dict[str, dict]) -> dict:
     return {
         "rules": published,
         "questions": _questions(published),
+        "connectors": [_connector(connector) for connector in all_connectors().values()],
         "parameters": [_parameter(*item) for item in PARAMETERS],
     }
 
@@ -113,35 +114,60 @@ def _table_row(item: dict) -> dict:
 
 
 def _fixture(rule: dict, fixture: dict) -> dict:
+    connector = connector_for(str(rule["record"]))
     row = fixture.get("row") or {}
-    name = str(fixture.get("name") or row.get("invoice_id") or row.get("receipt_id") or "")
+    name = str(fixture.get("name") or row.get(connector.argument) or "")
     payable = bool(fixture.get("payable"))
     reasons = list(fixture.get("reasons") or [])
     return {
         "name": name,
         "payable": payable,
         "reasons": reasons,
-        "summary": _summary(rule, row, name, payable, reasons),
-        "vendor": row.get("vendor"),
-        "vendor_status": row.get("vendor_status"),
-        "amount": None if row.get("amount") is None else str(row.get("amount")),
-        "po_id": row.get("po_id"),
-        "po_remaining": None if row.get("po_remaining") is None else str(row.get("po_remaining")),
-        "quantity": row.get("quantity"),
-        "ordered": row.get("ordered"),
+        "summary": _summary(connector, row, name, payable, reasons),
     }
 
 
-def _summary(rule: dict, row: dict, name: str, payable: bool, reasons: list) -> str:
+def _summary(connector, row: dict, name: str, payable: bool, reasons: list) -> str:
     why = "payable" if payable else "; ".join(str(item) for item in reasons)
-    if rule.get("record") == "receipt":
-        po = row.get("po_id")
-        po_text = "no purchase order" if po is None else f"purchase order {po}"
-        return f"Receipt {name} · {po_text} · quantity {row.get('quantity')} of {row.get('ordered')} · {why}"
-    return (
-        f"Invoice {name} · {row.get('vendor')}, {row.get('vendor_status')}"
-        f" · {row.get('amount')} on purchase order {row.get('po_id')} · {why}"
-    )
+    parts = [f"{connector.noun} {name}"]
+    for field in connector.fields:
+        if field == connector.argument or field not in row:
+            continue
+        value = row.get(field)
+        shown = "none" if value is None or value == "" else str(value)
+        parts.append(f"{connector.labels.get(field, field)} {shown}")
+    parts.append(why)
+    return " · ".join(parts)
+
+
+def _connector(connector) -> dict:
+    item = {
+        "name": connector.name,
+        "noun": connector.noun,
+        "argument": connector.argument,
+        "fields": [
+            {"name": name, "label": connector.labels.get(name, name)}
+            for name in connector.fields
+        ],
+    }
+    write = connector.write
+    if write is None:
+        return item
+    item["write"] = {
+        "tool": write.tool,
+        "intro": write.intro,
+        "examples": list(write.examples),
+        "columns": [
+            {
+                "name": column.name,
+                "label": column.label,
+                "type": column.type,
+                "required": column.required,
+            }
+            for column in write.columns
+        ],
+    }
+    return item
 
 
 def _questions(rules: list[dict]) -> list[dict]:

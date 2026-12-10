@@ -17,7 +17,7 @@ Read [Plain English](./PLAIN_ENGLISH.md) for the business call. This page is the
 | 2 | Starts the SPIRE server |
 | 3 | Writes the CA bundle to `.state/bootstrap/bundle.pem` |
 | 4 | Mints a join token into `.env` |
-| 5 | Starts the SPIRE agent, Postgres, Vault, and OpenFGA |
+| 5 | Starts the SPIRE agent, Postgres, Vault, and OpenFGA, then `scripts/migrate.sh` applies `db/migrations` |
 | 6 | Registers three SPIFFE IDs under `spiffe://syndic.example/node/laptop`: `ap-agent` uid 1001, `notes-bot` uid 1002, `pay-gateway` uid 1003. Waits until uid 1003 can fetch an SVID |
 | 7 | Exports the JWT public keys and writes `.state/jwt-pub.pem` |
 | 8 | Runs `scripts/setup_vault.sh`, then `scripts/setup_fga.py` |

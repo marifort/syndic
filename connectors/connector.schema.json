@@ -1,0 +1,149 @@
+{
+  "type": "object",
+  "required": ["name", "noun", "argument", "vault_role", "sql", "fields", "identify", "decide"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "The file name and the name a rule puts in record. Lowercase, such as product."
+    },
+    "noun": {
+      "type": "string",
+      "title": "Noun",
+      "description": "The word the screen uses, such as Product."
+    },
+    "argument": {
+      "type": "string",
+      "title": "Id column",
+      "description": "The column that identifies one row, such as product_id. It has to be one of the fields."
+    },
+    "vault_role": {
+      "type": "string",
+      "title": "Vault role",
+      "description": "The role that may run the SELECT. scripts/setup_vault.sh registers the name in policies/roles.list."
+    },
+    "tables": {
+      "type": "string",
+      "title": "Tables",
+      "description": "The tables this query reads, separated by commas."
+    },
+    "sql": {
+      "type": "string",
+      "title": "SELECT",
+      "description": "One SELECT. The names in the result are the fields below."
+    },
+    "fields": {
+      "type": "array",
+      "title": "Fields",
+      "items": {
+        "type": "object",
+        "required": ["name", "label"],
+        "properties": {
+          "name": {"type": "string", "title": "Column"},
+          "label": {"type": "string", "title": "Label"}
+        }
+      }
+    },
+    "identify": {
+      "type": "array",
+      "title": "A question may name",
+      "description": "Columns a filter may use. The rule must not use these to set payable.",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": {"type": "string", "title": "Column"},
+          "type": {"type": "string", "title": "Type", "enum": ["text", "number"]}
+        }
+      }
+    },
+    "decide": {
+      "type": "array",
+      "title": "The rule judges",
+      "description": "Columns the filter must not name. Leave this empty until the rule needs them.",
+      "items": {"type": "string"}
+    },
+    "write": {
+      "type": "object",
+      "title": "Record",
+      "description": "Fill this in when the Record screen should insert a row. Leave the tool blank for a read-only model.",
+      "properties": {
+        "tool": {"type": "string", "title": "Tool", "description": "For example record_product."},
+        "vault_role": {"type": "string", "title": "Vault role"},
+        "table": {"type": "string", "title": "Table"},
+        "description": {"type": "string", "title": "Tool description"},
+        "intro": {"type": "string", "title": "Screen text"},
+        "headline": {"type": "string", "title": "Headline", "description": "Invoice {invoice_id} recorded is the shape. Use the id column in braces."},
+        "probe": {"type": "string", "title": "Probe", "description": "A SELECT the check runs. It does not insert."},
+        "examples": {
+          "type": "array",
+          "title": "Examples",
+          "items": {"type": "string"}
+        },
+        "columns": {
+          "type": "array",
+          "title": "Columns the sentence fills",
+          "items": {
+            "type": "object",
+            "required": ["name", "label", "type"],
+            "properties": {
+              "name": {"type": "string", "title": "Column"},
+              "label": {"type": "string", "title": "Label"},
+              "type": {"type": "string", "title": "Type", "enum": ["text", "number"]},
+              "required": {"type": "boolean", "title": "Required"},
+              "integer": {"type": "boolean", "title": "Whole number"},
+              "assign": {"type": "boolean", "title": "Assign when missing"},
+              "hint": {"type": "string", "title": "Hint for the model"}
+            }
+          }
+        },
+        "assign": {
+          "type": "object",
+          "title": "Assign a missing id",
+          "properties": {
+            "column": {"type": "string", "title": "Column"},
+            "lock": {"type": "integer", "title": "Lock"},
+            "sql": {"type": "string", "title": "SELECT"}
+          }
+        },
+        "checks": {
+          "type": "array",
+          "title": "Checks before the insert",
+          "items": {
+            "type": "object",
+            "required": ["sql", "missing"],
+            "properties": {
+              "when": {"type": "string", "title": "Only when this column is present"},
+              "sql": {"type": "string", "title": "SELECT"},
+              "bind": {"type": "array", "title": "Bind", "items": {"type": "string"}},
+              "missing": {"type": "string", "title": "Message when no row"},
+              "into": {
+                "type": "object",
+                "title": "Keep these result columns",
+                "additionalProperties": {"type": "string"}
+              },
+              "same": {
+                "type": "object",
+                "title": "These two values have to match",
+                "properties": {
+                  "left": {"type": "string"},
+                  "right": {"type": "string"},
+                  "reason": {"type": "string"}
+                }
+              }
+            }
+          }
+        },
+        "insert": {
+          "type": "object",
+          "title": "Insert",
+          "properties": {
+            "sql": {"type": "string", "title": "INSERT"},
+            "bind": {"type": "array", "title": "Bind", "items": {"type": "string"}},
+            "duplicate": {"type": "string", "title": "Message when the id is taken"}
+          }
+        }
+      }
+    }
+  }
+}
