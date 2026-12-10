@@ -148,6 +148,30 @@ The body has headline `No tool token`, `explanation` empty, and `ledger` "Not co
 
 The JSON `decisions` array is the screen's record, newest first. Bob's refusal is a row. Each row is what `/api/ask` stored, including the headline, `payable`, the authorization sentence, and the ledger line.
 
+## Record a product
+
+The files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step). The Record menu is Product. The sentence is `record a product named iPhone`. The body is `POST /api/record` with `record` `product`. The model returns `{"name":"iPhone","product_id":null}`. The screen calls `record_product`. The gateway assigns the next id.
+
+1. The web process asks Ollama for the JSON object. This call is not a gateway line. A sentence that names no product stops here. The card is "Nothing was written", "not recorded", and "Not contacted. The ledger was not opened."
+
+2. `exchanged sub=alice role=accounts-payable act=spiffe://syndic.example/workload/ap-agent aud=syndic`
+
+   The same exchange as an ask. OpenFGA allows Alice and the AP agent on `tool:console`.
+
+3. `POST /mcp` 200, with no gateway sentence of its own
+
+   This is `initialize`.
+
+4. `record_product 3 recorded=True role revoked`
+
+   OpenFGA allows `tool:record_product`. Vault mints `ap-product-record`. The gateway takes advisory lock `100`, assigns the id when the JSON id is null, inserts `iPhone`, and revokes the role before the answer. The audit line is `decision` allow and `vault_login` true. `payable` is not set.
+
+5. The body `POST /api/record` returns
+
+   Headline `Product 3 recorded`, `recorded` true, noun Product, tool `record_product`, name iPhone, workload `spiffe://syndic.example/workload/ap-agent`, ledger `Row written. Credential revoked before the result returned.`, and the note `The model filled in the fields. This screen called record_product.` The body has no password and no lease id.
+
+Ask with `ap.product` selected and the question `Is there a product named iPhone?` then follows the ask path. The filter is the name. The headline is `Product 3 is in the catalog` and `payable` is true. The stored spelling is the spelling the question has to use.
+
 ## After the calls
 
 A payable match leaves no role behind. After the 4411 curl:

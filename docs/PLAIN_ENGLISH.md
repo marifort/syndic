@@ -237,7 +237,7 @@ sequenceDiagram
 
 ## What the record screen does
 
-The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The menu, the examples, and the columns come from the `write` block on the connector. The invoice file is the one write in this lab. The model reads the sentence and calls `record_invoice` with the vendor, the amount, the purchase order, and the invoice number. The screen then sends that call. The model does not see the token or the workload JWT, and it does not write SQL. Recording an invoice does not set `payable` and does not accept a receipt.
+The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The menu, the examples, and the columns come from the `write` block on the connector. Invoice writes with `record_invoice`. A product connector that has a write block writes with `record_product`. The model reads the sentence and returns a JSON object of those columns, including null where the sentence omits a value. The screen then calls the connector's tool with that object. The model does not see the token or the workload JWT, and it does not write SQL. Recording a row does not set `payable`.
 
 ```mermaid
 flowchart LR
@@ -274,8 +274,8 @@ sequenceDiagram
     participant Pg as Postgres
 
     Browser->>Web: POST /api/record, Record invoice 4416 for Northwind, 640 dollars, purchase order 900
-    Web->>Ollama: POST /api/chat, model qwen2.5:7b, tool record_invoice
-    Ollama-->>Web: record_invoice, northwind, 640, purchase order 900, invoice 4416
+    Web->>Ollama: POST /api/chat, model qwen2.5:7b, JSON fields for the write columns
+    Ollama-->>Web: vendor northwind, amount 640, purchase order 900, invoice 4416
     Web->>Spire: Fetch JWT, audience pay-gateway
     Note over Spire: Unix attestor sees uid 1001 and selects ap-agent
     Spire-->>Web: JWT-SVID, sub spiffe://syndic.example/workload/ap-agent
@@ -304,13 +304,13 @@ sequenceDiagram
     Web-->>Browser: Invoice 4416 recorded. Credential revoked before this result
 ```
 
-On this run the model called `record_invoice`. Northwind is in the ledger, purchase order 900 belongs to Northwind, and 4416 was free, so the row was inserted. A sentence with no vendor or no amount stops before SPIRE. The ledger is not opened. A vendor or purchase order that is not already in the ledger, or an invoice number that is already used, still mints the role, revokes it, and inserts nothing.
+On this run the model returned the fields and the screen called `record_invoice`. Northwind is in the ledger, purchase order 900 belongs to Northwind, and 4416 was free, so the row was inserted. A sentence with no vendor or no amount stops before SPIRE. The ledger is not opened. The card then reads "Nothing was written" and "not recorded". A vendor or purchase order that is not already in the ledger, or an invoice number that is already used, still mints the role, revokes it, and inserts nothing. A product sentence follows the same path with `record_product`. The worked files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
 ## What Ollama does
 
 Ollama is the model server on the Mac, listening on `http://host.docker.internal:11434`. It is not a container in this compose file. The ask screen and the record screen call the host. The gateway does not.
 
-`qwen2.5:7b` names the filter and writes the explanation on the ask screen. `gateway/web.py` sends both calls to `POST /api/chat` with temperature 0, and only after the exchange succeeded. The filter call sends the question and the identifying columns. The explanation call sends the tool JSON and the headlines from the rule, and the sentence has to contain those headlines. One prompt covers every rule. On the record screen the same model runs first. It calls `record_invoice` with the fields from the sentence. The screen then sends that one MCP call. A second sentence from the model is not requested.
+`qwen2.5:7b` names the filter and writes the explanation on the ask screen. `gateway/web.py` sends both calls to `POST /api/chat` with temperature 0, and only after the exchange succeeded. The filter call sends the question and the identifying columns. The explanation call sends the tool JSON and the headlines from the rule, and the sentence has to contain those headlines. One prompt covers every rule. On the record screen the same model runs first. The request asks for a JSON object whose properties are the write columns, and each property may be null. The screen reads that object and sends one MCP call, `record_invoice` or `record_product`. A second sentence from the model is not requested. A tool-call reply is not what this screen asks for. An empty tool call is what used to leave the card on "not recorded" without opening the ledger.
 
 This stack does not embed the rule. The words on the selected YAML file choose the clause. There is no second model for retrieval.
 

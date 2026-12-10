@@ -119,7 +119,7 @@ docker compose exec -T postgres psql -U payables -d payables -c \
 | Stop | `scripts/down.sh` removes the containers and volumes. The next `bootstrap.sh` clears `.state/` |
 | One question | `python -m gateway demo`, uid 1001, `POST /api/ask` with `user`, `role`, `rule`, and `question`. The tools run in `python -m gateway`, uid 1003 |
 
-A new question about a connector the gateway already has is another YAML file with a new `tool` name, plus OpenFGA tuples. A new kind of row is [Adding a model](docs/NEW_MODEL.md): a migration, a Vault role, a connector, and tuples. A write block on that connector is what the Record screen lists. The receipt file has the read and no write, so the screen records an invoice. Payroll stays closed because `corpus:payroll` has no reader tuple. The file is on disk so that absence is visible. The gateway does not open it while answering.
+A new question about a connector the gateway already has is another YAML file with a new `tool` name, plus OpenFGA tuples. A new kind of row is [Adding a model](docs/NEW_MODEL.md): a migration, a Vault role, a connector, and tuples. A write block on that connector is what the Record screen lists. The receipt file has the read and no write, so the screen records an invoice. A product connector with a write block records a product. The sentences and the card are in [Adding a model](docs/NEW_MODEL.md#product-step-by-step). Payroll stays closed because `corpus:payroll` has no reader tuple. The file is on disk so that absence is visible. The gateway does not open it while answering.
 
 ## Limits
 

@@ -15,7 +15,7 @@ import re
 from urllib import error, request
 
 from gateway.connectors import Connector, ConnectorError, connector_to_record
-from gateway.record import coerce, json_values, prompt_for, role_for, tool_schema
+from gateway.record import coerce, field_schema, json_prompt, json_values, role_for
 from gateway.rules import fill_template
 from gateway.spiffe import fetch_svid
 from gateway.web import exchange, mcp, post_json, tool_payload
@@ -42,23 +42,17 @@ def parse_json_object(text: str) -> dict | None:
 
 
 def model_fields(prompt: str, connector: Connector) -> tuple[dict | None, str, str]:
+    """Ask the model for the column values. The screen calls the record tool afterward."""
     write = connector.write
     if write is None:
         return None, f"{connector.name} does not record a row", ""
     body = json.dumps({
         "model": CHAT_MODEL,
         "messages": [
-            {"role": "system", "content": prompt_for(connector.noun, write)},
+            {"role": "system", "content": json_prompt(connector.noun, write)},
             {"role": "user", "content": prompt},
         ],
-        "tools": [{
-            "type": "function",
-            "function": {
-                "name": write.tool,
-                "description": write.description,
-                "parameters": tool_schema(write),
-            },
-        }],
+        "format": field_schema(write),
         "stream": False,
         "options": {"temperature": 0},
     }).encode()
@@ -68,28 +62,11 @@ def model_fields(prompt: str, connector: Connector) -> tuple[dict | None, str, s
             doc = json.loads(resp.read().decode())
     except error.URLError as exc:
         return None, f"The model did not answer ({exc}). Nothing was written.", ""
-    message = doc.get("message") or {}
-    calls = message.get("tool_calls") or []
-    if calls:
-        call = calls[0].get("function") or {}
-        name = str(call.get("name") or "")
-        if name != write.tool:
-            return None, f"The model called {name or 'another tool'}. Nothing was written.", ""
-        arguments = call.get("arguments")
-        if isinstance(arguments, str):
-            arguments = parse_json_object(arguments)
-        if not isinstance(arguments, dict):
-            return None, "The model did not return fields. Nothing was written.", ""
-        return arguments, f"The model called {write.tool}.", "tool"
-    text = str(message.get("content") or "").strip()
+    text = str((doc.get("message") or {}).get("content") or "").strip()
     parsed = parse_json_object(text)
-    if parsed and _has_required(write, parsed):
-        return parsed, f"The model returned the fields. This screen called {write.tool}.", "json"
-    return None, text or f"The model did not call {write.tool}. Nothing was written.", ""
-
-
-def _has_required(write, raw: dict) -> bool:
-    return any(raw.get(column.name) not in {None, ""} for column in write.columns if column.required)
+    if not isinstance(parsed, dict):
+        return None, text or "The model did not return fields. Nothing was written.", ""
+    return parsed, f"The model filled in the fields. This screen called {write.tool}.", "json"
 
 
 def blank(connector: Connector, prompt: str, headline: str, ledger: str, note: str = "", extracted: dict | None = None) -> dict:

@@ -1,0 +1,36 @@
+name: product
+noun: Product
+argument: product_id
+vault_role: ap-product-match
+tables: products
+sql: |
+  SELECT id AS product_id,
+         name AS name
+  FROM products
+fields:
+  - {name: product_id, label: Product}
+  - {name: name, label: Name}
+identify:
+  - {name: name, type: text}
+decide: []
+write:
+  tool: record_product
+  vault_role: ap-product-record
+  table: products
+  description: Insert one product.
+  intro: The model fills in the product. The gateway writes the row and revokes the credential before the answer returns.
+  headline: Product {product_id} recorded
+  probe: SELECT id FROM products LIMIT 1
+  examples:
+    - Record a product named pallet.
+  columns:
+    - {name: name, label: Name, type: text, required: true, hint: "the product name"}
+    - {name: product_id, label: Product, type: number, integer: true, assign: true, hint: "the number when the sentence gives one, otherwise null"}
+  assign:
+    column: product_id
+    lock: 100
+    sql: SELECT COALESCE(MAX(id), 0) + 1 FROM products
+  insert:
+    sql: INSERT INTO products (id, name) VALUES (%s, %s)
+    bind: [product_id, name]
+    duplicate: product {product_id} is already in the ledger

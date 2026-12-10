@@ -58,3 +58,15 @@
 - user: agent:ap-agent
   relation: reader_agent
   object: corpus:ap
+- user: group:accounts-payable
+  relation: allowed_group
+  object: tool:match_product
+- user: agent:ap-agent
+  relation: executor
+  object: tool:match_product
+- user: group:accounts-payable
+  relation: allowed_group
+  object: tool:record_product
+- user: agent:ap-agent
+  relation: executor
+  object: tool:record_product

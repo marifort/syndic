@@ -6,12 +6,12 @@ The main article is the map. A reader can share it with no setup. The five that 
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
-| Main | [The database password](#password) | Why the gateway is required, the five tools, where the configuration lives, and the steps |
-| First | [Every call has two names on it](#two-names) | The person's assertion, the two SPIFFE audiences, and the two OpenFGA relationships a token requires |
-| Second | [The model writes the sentence](#rule) | Identify columns and decide columns, the shipped checks, and how a file gets published |
-| Third | [One question, after the door opens](#question) | The Northwind call, in order, and what one audit line stores |
-| Fourth | [Recording stores the invoice](#record) | Inserting a row. `payable` waits for a later question |
-| Fifth | [One image](#image) | Which process SPIRE names, what you keep, and what is not in this tree |
+| Main | [The database password: Vault, SPIFFE, OpenFGA, and MCP](#password) | Why the gateway is required, the five tools, where the configuration lives, and the steps |
+| First | [Every call has two names on it: SPIFFE and OpenFGA](#two-names) | The person's assertion, the two SPIFFE audiences, and the two OpenFGA relationships a token requires |
+| Second | [The model writes the sentence: Ollama names the filter, Vault stays with the gateway](#rule) | Identify columns and decide columns, the shipped checks, and how a file gets published |
+| Third | [One question, after the door opens: OpenFGA, then Vault](#question) | The Northwind call, in order, and what one audit line stores |
+| Fourth | [Recording stores the row: MCP, OpenFGA, and Vault](#record) | Inserting an invoice or a product. `payable` waits for a later question |
+| Fifth | [One image: SPIRE, Vault, OpenFGA, and the model](#image) | Which process SPIRE names, what you keep, and what is not in this tree |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -19,7 +19,7 @@ The specification is [Product](./PRODUCT.md). The call itself is [Plain English]
 
 Cover: [header-password.jpg](./headers/header-password.jpg)
 
-## The database password should be gone before the answer comes back
+## The database password should be gone before the answer comes back: Vault, SPIFFE, OpenFGA, and MCP
 
 This is the main article.
 
@@ -52,7 +52,7 @@ flowchart TD
 
 Syndic ships as one image and two processes. The gateway answers the question, on port 9090. It is the only process that may log in to Vault. The Rules process, on port 8789, is how a controller publishes the file the gateway runs. That process cannot borrow a database password. A demo page on port 8787 stays in the image so the questions can be shown. Your agent takes those calls.
 
-What the gateway includes is five tools. None of them pays a vendor.
+What the gateway includes starts as five tools. None of them pays a vendor. A new connector adds the tools for that row.
 
 - `search_policy` returns the clause from the rule you named, or the decline. A question about staff pay does not open the payroll file, and the ledger is not read.
 - `match_invoice` reads the invoice and sets `payable` from the published rule. The database login is revoked before that result returns.
@@ -60,12 +60,14 @@ What the gateway includes is five tools. None of them pays a vendor.
 - `record_invoice` inserts an invoice. `payable` waits for a later question.
 - `list_decisions` returns the audit lines to the access reader. The password is not in them.
 
-The caller cannot send SQL. The connector file holds the query. The model may name a filter, vendor or amount or description. The rule sets the flag. In the lab the model is **Ollama** running **qwen2.5:7b**. Your model server takes that place. If the model is down, `payable` is still there. The missing piece is the wording.
+A product catalog is the worked addition. `match_product` reads a product by name. `record_product` inserts one. The same pattern fits the next table: `match_<name>` for the question, and `record_<name>` when the Record screen should insert. The steps are [Adding a model](./NEW_MODEL.md#product-step-by-step).
+
+The caller cannot send SQL. The connector file holds the query, and the insert when there is one. The model may name a filter, vendor or amount or description or a product name. On Record it returns a JSON object of the write columns. The screen calls the tool. The rule sets the flag. In the lab the model is **Ollama** running **qwen2.5:7b**. Your model server takes that place. If the model is down, `payable` is still there. The missing piece is the wording.
 
 The configuration is the repository, not a screen full of secrets. Each piece has a file, and a question reads the published copy.
 
-- **Rules** live in `rules/`. `ap.pay.yaml` pays an invoice. `ap.receive.yaml` accepts a goods receipt. The gateway loads that directory at `RULES_DIR`. How a file is published is [The model writes the sentence](#rule).
-- **Connectors** live in `connectors/`. `invoice.yaml` and `receipt.yaml` hold the query and the Vault role for that one read. The gateway mounts that directory at `CONNECTORS_DIR`. Which columns a filter may name is the same article.
+- **Rules** live in `rules/`. `ap.pay.yaml` pays an invoice. `ap.receive.yaml` accepts a goods receipt. `ap.product.yaml` says a named product is in the catalog. The gateway loads that directory at `RULES_DIR`. How a file is published is [The model writes the sentence](#rule).
+- **Connectors** live in `connectors/`. `invoice.yaml` and `receipt.yaml` hold the query and the Vault role for that one read. `product.yaml` is the same shape for a catalog, and its write block holds the insert. The gateway mounts that directory at `CONNECTORS_DIR`. The Connectors tab edits the file. Which columns a filter may name is the same article.
 - **Who may call** lives in `model/authorization-model.json` and `policy/tuples.yaml`. Install loads both into OpenFGA. The relationships are [Every call has two names on it](#two-names).
 - **Where the gateway looks** lives in `conf/gateway.env.example`: Vault, OpenFGA, Postgres, SPIRE, the rule directory, and the audit file. The database password is not in that file.
 - **The decision** lives in the gateway's audit file. What one line stores is [One question, after the door opens](#question).
@@ -118,7 +120,7 @@ Standing it up is five steps.
 4. Mount `rules/` and `connectors/`. On the Rules tab, publish a rule. The fixtures have to pass. If they fail, the previous file keeps running and the gateway does not go empty.
 5. Your agent calls the gateway: a token for the person and the program, then the tool. The demo page can show the same questions first.
 
-The advantage of the design is the split. **HashiCorp Vault** lends a temporary Postgres password. **Postgres** is the ledger of invoices, vendors, and purchase orders. Syndic uses that password for this question and tells Vault to take it back before the answer leaves. The answer is the row and `payable`, the yes or the no, and it has no password in it. A published rule sets that flag. The model writes the sentence and never sees the password. The company's **ERP** sends the money later, after a person acts on the flag. Paying the vendor stays with the ERP.
+The advantage of the design is the split. **HashiCorp Vault** lends a temporary Postgres password. **Postgres** is the ledger of invoices, vendors, purchase orders, and, once that connector is published, products. Syndic uses that password for this question and tells Vault to take it back before the answer leaves. The answer is the row and `payable`, the yes or the no, and it has no password in it. A published rule sets that flag. The model writes the sentence and never sees the password. The company's **ERP** sends the money later, after a person acts on the flag. Paying the vendor stays with the ERP.
 
 The picture is one question, in order. The calls inside it are [One question, after the door opens](#question).
 
@@ -139,7 +141,7 @@ flowchart TD
 
 Read the figure from the top. The clerk does not talk to the database. Syndic borrows a password, reads the row, and gives the password back before the answer leaves.
 
-The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from a file a controller published, which is [The model writes the sentence](#rule). Inserting a new invoice is a different tool, and the flag waits: [Recording stores the invoice](#record). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
+The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from a file a controller published, which is [The model writes the sentence](#rule). Inserting a new invoice, or a product, is a different tool, and the flag waits: [Recording stores the row](#record). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
 
 Months later an auditor can open that same decision. The line is the one [the question article](#question) lists.
 
@@ -151,7 +153,7 @@ https://github.com/marifort/syndic
 
 Cover: [header-two-names.jpg](./headers/header-two-names.jpg)
 
-## Every call has two names on it
+## Every call has two names on it: SPIFFE and OpenFGA
 
 This is the first follow to [the main article](#password). The main article says the call starts only when both the person and the program are allowed. This article is those two proofs, and the two relationships OpenFGA has to find before Syndic will issue a token.
 
@@ -179,7 +181,7 @@ The assertion has to carry `sub`, a non-empty `groups` list, audience `pay-gatew
 
 OpenFGA stores relationships, not invoices. There is no tuple that says "Alice may call `match_invoice`." Membership computes it. A person is a `member` of a group. That group is an `allowed_group` on the tool. The program has its own `executor` tuple on the same tool. Both have to be there. A corpus works the same way: `reader_group` for people, `reader_agent` for the program. The types are `user`, `agent`, `group`, `tool`, and `corpus`.
 
-`python -m gateway install` writes the reference relationships and exits if a check comes back wrong. Alice is in accounts payable. Bob is in engineering. The auditor is in access. Accounts payable may enter, search the rule, match an invoice, match a receipt, and record an invoice, and the accounts-payable agent may run each of those tools. Access may enter and may read the decision log. The agent may run that read too. Accounts payable and the agent may read the accounts-payable corpus.
+`python -m gateway install` writes the reference relationships and exits if a check comes back wrong. Alice is in accounts payable. Bob is in engineering. The auditor is in access. Accounts payable may enter, search the rule, match an invoice, match a receipt, and record an invoice, and the accounts-payable agent may run each of those tools. A product catalog adds `tool:match_product` and `tool:record_product` the same way: the group is `allowed_group`, and the agent is `executor`. A read-only connector publishes only the match tool. Access may enter and may read the decision log. The agent may run that read too. Accounts payable and the agent may read the accounts-payable corpus.
 
 Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob's group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. Alice can ask about an invoice. She cannot read the decision log. The auditor's group can.
 
@@ -193,7 +195,7 @@ https://github.com/marifort/syndic
 
 Cover: [header-rule.jpg](./headers/header-rule.jpg)
 
-## The model writes the sentence. A published rule sets the flag.
+## The model writes the sentence. A published rule sets the flag: Ollama names the filter, Vault stays with the gateway.
 
 This is the second follow to [the main article](#password). The main article says a published rule sets `payable` and the model writes the sentence. This article is the file, the columns the model may touch, and the path a draft takes before a question can read it.
 
@@ -211,7 +213,7 @@ flowchart TD
   filter --> connector --> rows --> flag --> sentence
 ```
 
-Two lists in the connector keep the flag with the rule. `identify` is what a filter may name. `decide` is what the rule must judge. For an invoice, a filter may name vendor, amount, and description. The rule judges vendor status, the purchase order, and the remaining balance. For a goods receipt, a filter may name quantity and description. The rule judges the purchase order and the ordered quantity. The model returns `{"where": [{"column", "op", "value"}]}`. `eq` is a number. `contains` is text. Syndic refuses a decide column, binds each value, and wraps the file's `SELECT`. The model never sees that query.
+Two lists in the connector keep the flag with the rule. `identify` is what a filter may name. `decide` is what the rule must judge. For an invoice, a filter may name vendor, amount, and description. The rule judges vendor status, the purchase order, and the remaining balance. For a goods receipt, a filter may name quantity and description. The rule judges the purchase order and the ordered quantity. For a product, a filter may name the product name. `product_id` is the row's id, and a question cannot filter on it. `ap.product` sets `payable` when that name is present, so `decide` stays empty. The model returns `{"where": [{"column", "op", "value"}]}`. `eq` is a number. `contains` is text. Syndic refuses a decide column, binds each value, and wraps the file's `SELECT`. The model never sees that query.
 
 `ap.pay` names the invoice connector and the tool `match_invoice`. Its hit policy is `all`, so `payable` is true only when every condition holds. Each one that fails adds its reason.
 
@@ -231,7 +233,7 @@ Publishing is a second pair of names, and they are not the two on the call. The 
 
 The file also holds the clause `search_policy` can return, and the word lists that select a pay clause, a receipt clause, or the payroll decline. That call never opens Vault. It is the next article.
 
-A second business rule on a connector the gateway already knows is another YAML file, with its own tool name. A new kind of row needs a new connector and a Vault role that can read only the tables that query uses. The ask screen does not change.
+A second business rule on a connector the gateway already knows is another YAML file, with its own tool name. A new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. `./scripts/new_model.sh` writes the first files. `--write` adds the insert tool. The Connectors tab edits the YAML after that. `./scripts/build_form.sh` rebuilds the form when its source changes. The ask screen and the record screen do not change. The worked catalog, including the sentences, is [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
 https://github.com/marifort/syndic
 
@@ -239,7 +241,7 @@ https://github.com/marifort/syndic
 
 Cover: [header-question.jpg](./headers/header-question.jpg)
 
-## One question, after the door opens
+## One question, after the door opens: OpenFGA, then Vault
 
 This is the third follow. [The main article](#password) draws one question as seven boxes: ask, borrow, read, revoke, answer. This article names the calls inside those boxes. The two proofs on the front door are [Every call has two names on it](#two-names). The file that sets the flag is [The model writes the sentence](#rule).
 
@@ -274,35 +276,39 @@ Every allowed tool call, and every refusal, appends one JSON line to `AUDIT_PATH
 
 The agent asks the model for one sentence per headline. The headline and `payable` are already set. The company's ERP pays later, after a person acts on the flag.
 
+A product question uses the same boxes. The rule is `ap.product`. The words include `product`. The filter names the product, so "Is there a product named iPhone?" reads `match_product` and sets `payable` when that name is present. "Product 1" does not filter, because the id is not an identify column. The password is revoked before that answer the same way.
+
 https://github.com/marifort/syndic
 
 <a id="record"></a>
 
 Cover: [header-record.jpg](./headers/header-record.jpg)
 
-## Recording stores the invoice
+## Recording stores the row: MCP, OpenFGA, and Vault
 
-This is the fourth follow. [The main article](#password) lists `record_invoice` as a tool that inserts a row. This article is that path. Whether the invoice can be paid is a later question, on `match_invoice`, and the flag comes from [the published rule](#rule).
+This is the fourth follow. [The main article](#password) lists `record_invoice` as a tool that inserts a row. A connector with a write block adds the same kind of tool. `record_product` is the worked one. This article is that path. Whether the invoice can be paid, or the product is in the catalog, is a later question, and the flag comes from [the published rule](#rule).
 
-A clerk says, "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." The model turns that sentence into vendor, amount, purchase order, and invoice number. It does not write SQL. It does not hold the exchanged token or the workload JWT. The same two proofs from [Every call has two names on it](#two-names) still have to pass before the tool runs.
+A clerk says, "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." Or, "record a product named iPhone." The model turns that sentence into a JSON object of the write columns. A value the sentence does not give is null. It does not write SQL. It does not call the tool itself. It does not hold the exchanged token or the workload JWT. The screen calls the tool with that object. The same two proofs from [Every call has two names on it](#two-names) still have to pass before the tool runs.
 
 ```mermaid
 flowchart TD
-  said["A clerk says:<br/>record this invoice"]
-  fields["The model fills<br/>vendor, amount,<br/>purchase order,<br/>invoice number"]
-  allow["OpenFGA allows<br/>the person and<br/>the program on<br/>record_invoice"]
-  insert["Vault role<br/>ap-invoice-record<br/>inserts one row,<br/>then is revoked"]
-  stored["The stored fields<br/>come back.<br/>payable waits"]
+  said["A clerk says:<br/>record this row"]
+  fields["The model returns<br/>a JSON object<br/>of the write columns"]
+  allow["OpenFGA allows<br/>the person and<br/>the program on<br/>the record tool"]
+  insert["The connector's<br/>Vault role inserts<br/>one row, then<br/>is revoked"]
+  stored["The card names<br/>the row. payable<br/>waits"]
   said --> fields --> allow --> insert --> stored
 ```
 
-The agent calls `record_invoice` as Alice, with the accounts-payable agent's SPIFFE JWT. OpenFGA has to allow Alice and that agent on `tool:record_invoice`. Syndic logs in to Vault as itself and mints `ap-invoice-record`. That role can insert into `invoices` and read vendors and purchase orders. It is a different role from `ap-invoice-match`, which is the role the pay connector uses to read. The match role and the record role both live on the connector file. The invoice write names `ap-invoice-record`. `VAULT_RECORD_ROLE`, when set, replaces that role for `record_invoice`.
+The screen calls `record_invoice` or `record_product` as Alice, with the accounts-payable agent's SPIFFE JWT. OpenFGA has to allow Alice and that agent on that tool. Syndic logs in to Vault as itself and mints the role named on the write block. For an invoice that role is `ap-invoice-record`. It can insert into `invoices` and read vendors and purchase orders. For a product it is `ap-product-record`, and it can insert into `products`. Each is a different role from the match role that only reads. Both roles live on the connector file. `VAULT_RECORD_ROLE`, when set, replaces the role for `record_invoice`.
 
-Syndic stamps the session with the person's name. It checks that the vendor exists and that the purchase order, when named, belongs to that vendor. It inserts the row, tells Vault to revoke the role, and returns the stored fields. The password, the role name, and any lease id stay out of that result. `payable` is not evaluated on this call. The invoice is in the ledger. Whether it can be paid is a question for `ap.pay`.
+Syndic stamps the session with the person's name. For an invoice it checks that the vendor exists and that the purchase order, when named, belongs to that vendor. For a product it assigns `product_id` under lock `100` when the JSON id is null, using the next number after the highest id. It inserts the row, tells Vault to revoke the role, and returns the stored fields. The password, the role name, and any lease id stay out of that result. `payable` is not evaluated on this call.
 
-A refusal still ends with the role revoked. Bob has no tuple on `tool:record_invoice`. A vendor or a purchase order that is not already in the ledger is refused. An invoice number that is already used is refused. The audit line for a refusal carries `decision` block and `vault_login` false when Vault was never contacted, the same record the [question article](#question) describes for a refused ask.
+The card for a stored product reads `Product 1 recorded` and `product recorded`, then the name, the tool, the workload, and `Row written. Credential revoked before the result returned.` The model note is `The model filled in the fields. This screen called record_product.` The gateway line is `record_product 1 recorded=True role revoked`. "Record a product named pallet." stores the first row when the table is empty. "record a product named iPhone" stores the next id, with that spelling. "Record product 7 named crate." stores id 7. Ask, with `ap.product` selected, then uses the name: "Is there a product named iPhone?" The question has to use the stored spelling.
 
-The lab's Record tab is the demo page on port 8787. A customer's agent replaces that screen and makes the same call. The Rules process does not insert the row. The gateway does.
+A sentence that leaves out a required column stops before SPIRE. The card reads `Nothing was written`, `not recorded`, and `Not contacted. The ledger was not opened.` Older cards stay on the page above the new one. A refusal that did open the ledger still ends with the role revoked. Bob has no tuple on the record tool. A vendor or a purchase order that is not already in the ledger is refused. An id that is already used is refused. The audit line for a refusal carries `decision` block and `vault_login` false when Vault was never contacted, the same record the [question article](#question) describes for a refused ask.
+
+The lab's Record tab is the demo page on port 8787. The menu lists every connector that has a write block. A customer's agent replaces that screen and makes the same call. The Rules process does not insert the row. The gateway does. The files for the product path are in [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
 https://github.com/marifort/syndic
 
@@ -310,7 +316,7 @@ https://github.com/marifort/syndic
 
 Cover: [header-image.jpg](./headers/header-image.jpg)
 
-## One image, and the products it refuses to swallow
+## One image, and the products it refuses to swallow: SPIRE, Vault, OpenFGA, and the model
 
 This is the fifth follow, and it comes last. [The main article](#password) already draws the repository, the two processes, and the services outside the image. This article is who SPIRE names inside that image, what you keep running, and what this tree does not contain.
 
@@ -346,7 +352,7 @@ In the lab compose file the gateway container runs as uid 1003, so SPIRE names i
 
 Ask, Record, and Decisions on the demo page are the accounts-payable program for the lab. They share the token exchange, the MCP client, and the SPIFFE call with the code your agent calls. Policy on the same page is a window onto the Rules process. The page forwards `/policy/` to port 8789. The process that writes the file stays separate. In production your agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, and the controller still publishes the file.
 
-Inside the image the tree is small. `/opt/app/gateway` is the gateway, the Rules process, the demo screens, and the OpenFGA installer. `/opt/app/rules/` holds `ap.pay.yaml` and `ap.receive.yaml`. `/opt/app/model/authorization-model.json` is the model `install` writes. `/opt/app/web` is the demo. `/opt/app/corpus/payroll/staff-pay.md` is the payroll memo, on disk so a closed corpus is visible. `/usr/local/bin/spire-agent` is the client a process uses to fetch its own workload JWT. The image build copies the published rules. It does not copy `history/`.
+Inside the image the tree is small. `/opt/app/gateway` is the gateway, the Rules process, the demo screens, and the OpenFGA installer. `/opt/app/rules/` holds the published rules, including `ap.pay.yaml`, `ap.receive.yaml`, and, once you add it, `ap.product.yaml`. `/opt/app/connectors/` holds the queries and the writes. `/opt/app/model/authorization-model.json` is the model `install` writes. `/opt/app/web` is the demo, including the connector form at `web/publish/connector-form.js`. `/opt/app/corpus/payroll/staff-pay.md` is the payroll memo, on disk so a closed corpus is visible. `/usr/local/bin/spire-agent` is the client a process uses to fetch its own workload JWT. The image build copies the published rules. It does not copy `history/`. The form is built with `./scripts/build_form.sh` before that copy. The running image does not need Node.
 
 You keep the services in the right-hand group. Point the names in `conf/gateway.env.example` at the ones you already run. The database password is not one of those names. Vault mints it for one read, which is the main article. SPIRE, OpenFGA, the assertion, and the token are [the first follow](#two-names). The model stays yours to call. The gateway never calls it.
 

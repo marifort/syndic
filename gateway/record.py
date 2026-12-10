@@ -36,6 +36,38 @@ def role_for(write: Write) -> str:
     return write.vault_role
 
 
+def field_schema(write: Write) -> dict:
+    """JSON schema for the model's field object. Every column is present. A missing value is null."""
+    properties: dict[str, dict] = {}
+    for column in write.columns:
+        if column.type == "text":
+            kind = "string"
+        elif column.type == "integer":
+            kind = "integer"
+        else:
+            kind = "number"
+        properties[column.name] = {"type": [kind, "null"]}
+    return {"type": "object", "properties": properties, "required": list(properties)}
+
+
+def json_prompt(noun: str, write: Write) -> str:
+    lines = [
+        f"Fill the fields of one {noun} from the clerk's sentence.",
+        "Reply with the JSON object only.",
+    ]
+    for column in write.columns:
+        if column.type == "text":
+            kind = "text"
+        elif column.type == "integer":
+            kind = "a whole number"
+        else:
+            kind = "a number"
+        label = column.hint or column.label
+        lines.append(f"{column.name} is {label}. It is {kind}. Use null when the sentence does not give it.")
+    lines.append("Do not invent a value.")
+    return " ".join(lines)
+
+
 def tool_schema(write: Write) -> dict:
     properties: dict[str, dict] = {}
     required: list[str] = []
@@ -46,7 +78,12 @@ def tool_schema(write: Write) -> dict:
             kind = "integer"
         else:
             kind = "number"
-        properties[column.name] = {"type": kind}
+        spec = {"type": kind}
+        # An omitted id is null. Ollama drops the whole call when null is sent
+        # for a plain integer, and the ledger is never opened.
+        if not column.required:
+            spec["nullable"] = True
+        properties[column.name] = spec
         if column.required:
             required.append(column.name)
     return {"type": "object", "properties": properties, "required": required}
@@ -64,21 +101,21 @@ def prompt_for(noun: str, write: Write) -> str:
             kind = "a whole number"
         else:
             kind = "a number"
-        if column.hint:
-            lines.append(f"{column.name} is {column.hint}.")
+        label = column.hint or column.label
+        if column.assign or not column.required:
+            lines.append(
+                f"{column.name} is {label}. It is {kind}. "
+                "When the sentence gives this value, include it. When it does not, omit the field. Do not send null."
+            )
             continue
-        if column.required:
-            need = "Required."
-        elif column.assign:
-            need = "When the sentence gives this number, use it. Otherwise null."
-        else:
-            need = "Leave it null when the sentence does not give one."
-        lines.append(f"{column.name} is {column.label}. It is {kind}. {need}")
-    required = [column.name for column in write.columns if column.required]
+        lines.append(f"{column.name} is {label}. It is {kind}. Required.")
     lines.append("Do not invent a value.")
+    required = [column.name for column in write.columns if column.required]
     if required:
-        lines.append(f"If {' or '.join(required)} is missing, do not call the tool.")
-    lines.append("Reply with one sentence that says what is missing.")
+        lines.append(
+            f"Call the tool when {' and '.join(required)} is present. "
+            f"If {' or '.join(required)} is missing, do not call the tool, and reply with one sentence that says what is missing."
+        )
     return " ".join(lines)
 
 

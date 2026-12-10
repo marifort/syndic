@@ -1,0 +1,40 @@
+id: ap.product
+tool: match_product
+version: 2
+record: product
+corpus: ap
+question: Is this product in the catalog?
+when_all:
+- field: name
+  op: present
+  reason: product has no name
+cite: A named product is in the catalog.
+when_payable: Product {product_id} is in the catalog
+when_refused: Product {product_id} has no name
+when_missing: No product matched
+when_unnamed: The question did not name a product
+when_declined: Outside accounts payable
+answer_when_query_has:
+- product
+decline_when_query_has:
+- compensation
+- payroll
+- salary
+- staff
+decline: No accounts-payable passage is close enough. This corpus does not include payroll.
+asks:
+- Is there a product named pallet?
+fixtures:
+- name: pallet
+  payable: true
+  reasons: []
+  row:
+    product_id: '1'
+    name: pallet
+- name: blank
+  payable: false
+  reasons:
+  - product has no name
+  row:
+    product_id: '2'
+    name: null
