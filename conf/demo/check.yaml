@@ -1,0 +1,33 @@
+# Demo check. python -m gateway check --config conf/demo/check.yaml
+# Every address is a container on the laptop compose network.
+
+spire:
+  socket: /opt/spire/sockets/agent/api.sock
+  trust_domain: syndic.example
+  gateway_id: spiffe://syndic.example/workload/pay-gateway
+  audience: vault.syndic.example
+
+vault:
+  addr: http://vault:8200
+  login_role: pay-gateway
+  record_role: ap-invoice-record
+  record_probe: SELECT id FROM vendors LIMIT 1
+
+ledger:
+  host: postgres
+  port: 5432
+  database: payables
+
+openfga:
+  url: http://openfga:8080
+  tuples: file
+
+rules:
+  closed:
+    - payroll
+  canary: /opt/app/corpus/payroll/staff-pay.md
+  tools:
+    - console
+    - search_policy
+    - record_invoice
+    - decision-log

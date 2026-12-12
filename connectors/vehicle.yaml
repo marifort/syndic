@@ -1,0 +1,36 @@
+name: vehicle
+noun: Vehicle
+argument: vehicle_id
+vault_role: ap-vehicle-match
+tables: vehicles
+sql: |
+  SELECT id AS vehicle_id,
+         name AS name
+  FROM vehicles
+fields:
+  - {name: vehicle_id, label: Vehicle}
+  - {name: name, label: Name}
+identify:
+  - {name: name, type: text}
+decide: []
+write:
+  tool: record_vehicle
+  vault_role: ap-vehicle-record
+  table: vehicles
+  description: Insert one Vehicle.
+  intro: The model fills in the Vehicle. The gateway writes the row and revokes the credential before the answer returns.
+  headline: Vehicle {vehicle_id} recorded
+  probe: SELECT id FROM vehicles LIMIT 1
+  examples:
+    - Record a Vehicle named van.
+  columns:
+    - {name: name, label: Name, type: text, required: true, hint: "the name"}
+    - {name: vehicle_id, label: Vehicle, type: number, integer: true, assign: true, hint: "the number when the sentence gives one, otherwise null"}
+  assign:
+    column: vehicle_id
+    lock: 100
+    sql: SELECT COALESCE(MAX(id), 0) + 1 FROM vehicles
+  insert:
+    sql: INSERT INTO vehicles (id, name) VALUES (%s, %s)
+    bind: [vehicle_id, name]
+    duplicate: Vehicle {vehicle_id} is already in the ledger

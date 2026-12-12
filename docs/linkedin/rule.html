@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The model writes the sentence. A published rule sets the flag: Ollama names the filter, Vault stays with the gateway.</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>The model writes the sentence. A published rule sets the flag: Ollama names the filter, Vault stays with the gateway.</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-rule.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/rule.png</p>
+  <figure class="cover">
+    <img src="../headers/header-rule.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This is the second follow to the main article. The main article says a published rule sets payable and the model writes the sentence. This article is the file, the columns the model may touch, and the path a draft takes before a question can read it.</p>
+<p>The yes or the no is a YAML file. The controller submits it. The auditor publishes it. The sentence under it is the model. <strong>Syndic&#x27;s Rules process</strong> stores the file. The model, <strong>Ollama</strong> in the lab, returns a filter. A <strong>connector file</strong> holds the Postgres query. Syndic runs the rule on each row the query returns. The password around that read is the main article. This article starts at the file.</p>
+<figure class="diagram"><p class="marker">Insert image: rule.png</p><img src="figures/rule.png" alt="The controller submits the YAML. The auditor publishes it. The model returns a where list. The connector holds the query. Postgres returns the rows. The hit policy sets the flag. The model writes the sentence under that flag."></figure>
+<p>Two lists in the connector keep the flag with the rule. identify is what a filter may name. decide is what the rule must judge. For an invoice, a filter may name vendor, amount, and description. The rule judges vendor status, the purchase order, and the remaining balance. For a goods receipt, a filter may name quantity and description. The rule judges the purchase order and the ordered quantity. For a product, a filter may name the product name. product_id is the row&#x27;s id, and a question cannot filter on it. ap.product sets payable when that name is present, so decide stays empty. The model returns {&quot;where&quot;: [{&quot;column&quot;, &quot;op&quot;, &quot;value&quot;}]}. eq is a number. contains is text. Syndic refuses a decide column, binds each value, and wraps the file&#x27;s SELECT. The model never sees that query.</p>
+<p>ap.pay names the invoice connector and the tool match_invoice. Its hit policy is all, so payable is true only when every condition holds. Each one that fails adds its reason.</p>
+<ol><li>Vendor status is approved. Reason when it fails: vendor is not approved.</li><li>A purchase order is present. Reason when it fails: invoice has no purchase order.</li><li>Amount is at most the remaining balance. Reason when it fails: amount exceeds the remaining balance.</li></ol>
+<p>ap.receive names the receipt connector and the tool match_receipt. The same hit policy, two checks: a purchase order is present, and the quantity is at most what was ordered. The reasons are &quot;receipt has no purchase order&quot; and &quot;quantity exceeds the ordered amount.&quot;</p>
+<p>A condition is eq, present, lte, gte, in, or expr on one connector field. An expression names connector fields and can combine checks with and, or, and not. A name that is not a field of the connector is refused when the file is checked. The shipped files stay on all. A file can instead use first, unique, collect, or any, and then it carries a decision table. A file that has both a when_all list and a table is refused.</p>
+<p>The invoice fixtures are 4411, 4412, and 4413. The receipt fixtures are 12, 13, and 14. The gateway runs every fixture at startup. A fixture whose payable or reasons disagree with the evaluator stops the process. A passage in the file cannot set the flag. Zero rows, after the password has already been taken back, is the rule&#x27;s when_missing. Several rows are several flags. One vendor filter can pay one invoice and refuse another. The worked example is One question, after the door opens.</p>
+<p>Publishing is a second pair of names, and they are not the two on the call. The controller drafts a rule and submits it. The auditor publishes that submitted copy. A draft that was only saved is refused. Send back returns it to a draft and leaves the published file as it was. The fixtures run again before the new file is kept. The version has to increase when the clause, the hit policy, the conditions, the decision table, the tool, the record, the corpus, the question, or the word lists change, because the audit line stores the rule id and the version together. When the fixtures pass, the gateway reloads the directory. When they fail, the previous file stays and the process does not exit. That is a different outcome from startup, where a bad fixture stops the process. A publish also keeps the previous bytes and the new bytes under history/ with a UTC timestamp. Drafts live in policy/drafts/ and are not what a question reads. A new tool name loads with the rule and stays uncallable until the tuples from the first follow name it.</p>
+<p>The file also holds the clause search_policy can return, and the word lists that select a pay clause, a receipt clause, or the payroll decline. That call never opens Vault. It is the next article.</p>
+<p>A second business rule on a connector the gateway already knows is another YAML file, with its own tool name. A new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. ./scripts/add_model.sh writes the files, applies the table, and registers the Vault role, then stops. The directory editor publishes the tuples that command prints. The controller submits the rule and the auditor publishes it. Who does the same work from a script, and what you keep when the laptop is gone, is A new kind of row. --write adds the insert tool. The Connectors tab edits the YAML after that. ./scripts/build_form.sh rebuilds the form when its source changes. It is not part of each new row. The ask screen and the record screen do not change. The worked catalog, including the sentences, is <a href="https://github.com/marifort/syndic/blob/main/docs/NEW_MODEL.md#product-step-by-step">Adding a model</a>.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

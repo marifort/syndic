@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One question, after the door opens: OpenFGA, then Vault</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>One question, after the door opens: OpenFGA, then Vault</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-question.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/question.png</p>
+  <figure class="cover">
+    <img src="../headers/header-question.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This is the third follow. The main article draws one question as seven boxes: ask, borrow, read, revoke, answer. This article names the calls inside those boxes. The two proofs on the front door are Every call has two names on it. The file that sets the flag is The model writes the sentence.</p>
+<p>A clerk asks whether Northwind&#x27;s packing-supplies invoice for 9800 can be paid, under rule ap.pay.</p>
+<figure class="diagram"><p class="marker">Insert image: question.png</p><img src="figures/question.png" alt="The agent brings the person and its SPIFFE JWT. OpenFGA allows both and Syndic issues a token. search_policy returns the clause. The model returns a where list. Vault reads Postgres and the role is revoked. The rule sets payable. One audit line is written. The model writes the sentence."></figure>
+<p>The agent posts POST /oauth/token with audience syndic. OpenFGA is asked whether this person may enter and this program may run tool:console. When both hold, Syndic returns the two-minute token the first follow describes. The agent then calls search_policy with the question and the rule id. OpenFGA checks that tool, checks corpus:ap, and checks that corpus:payroll stays closed. Vault is not called. The clause comes back, or the decline.</p>
+<p>The caller may name one rule. A caller that omits rule consults every published rule. The ask screen in the lab always sends a rule id. The words invoice, pay, vendor, and purchase select the pay clause. The words receipt, goods, received, and delivery select the receipt clause. The words compensation, payroll, salary, and staff select the decline, and a decline word on a consulted rule wins over a clause. The decline text is: &quot;No accounts-payable passage is close enough. This corpus does not include payroll.&quot; The payroll memo holds the canary compensation figures. Startup reads that memo once, to confirm the canary is there and that no rule text contains it. A question does not open the file. If a reader were ever granted on corpus:payroll, search_policy would refuse to run.</p>
+<p>The agent then asks the model for a filter. The model sees the question and the connector&#x27;s identify columns. It returns a where list, such as vendor contains Northwind. It does not return a SELECT, and it does not hold the token.</p>
+<p>match_invoice is the tool that reads. OpenFGA checks tool:match_invoice. Syndic logs in to Vault as the gateway workload, with the gateway&#x27;s own SPIFFE JWT. Vault creates a role that can run the invoice SELECT, meant to last about two minutes, and limited to the tables that query uses. Syndic stamps the Postgres session with the person&#x27;s name, runs the connector&#x27;s query plus the filter, and tells Vault to revoke the role before it builds the result. The role name is written to ROLE_PATH for the operator. It is not in the tool result. The statement is stored on the audit line and shown with the answer.</p>
+<p>Then the published rule runs once per row. For this question the row is invoice 4411, and payable is true: Northwind is approved, purchase order 900 has 10000 remaining, and the invoice is 9800. A wider question, &quot;Can we pay Northwind?&quot;, names only the vendor. Both Northwind invoices come back. 4411 is payable. 4412 is not, because 12000 exceeds that remaining balance. Those rows are the fixtures the rule article names. No matching row uses that rule&#x27;s missing case, and the role is already revoked. The answer to the agent is each row, its flag, the clause, and the statement. The password, the role name, and any lease id stay out of it. on_behalf_of is the person. db_application_name is the name Postgres read back from the session.</p>
+<p>Every allowed tool call, and every refusal, appends one JSON line to AUDIT_PATH. A success from match_invoice carries the person, the agent, the gateway&#x27;s SPIFFE ID, the tool, decision allow, payable, the rule id and version, the clause, the invoice fields, the reasons, and a ledger line that the credential was revoked. The Vault role name is on that audit line. A match_receipt success carries the receipt id, the purchase order, the quantity, and the ordered quantity the same way. vault_login is true only when Vault was contacted. A refusal carries decision block, the reason, and vault_login false. Bob&#x27;s refusal is written here. The model is not called for it.</p>
+<p>list_decisions returns those lines to a caller OpenFGA allows on tool:decision-log. That is the access group, through the accounts-payable agent. Alice has no such relationship. The tool strips lease_id if one was recorded on an error. The auditor&#x27;s source is the gateway file. The lab&#x27;s Decisions page keeps a second file, decisions.jsonl, which is that page&#x27;s own copy of each question.</p>
+<p>The agent asks the model for one sentence per headline. The headline and payable are already set. The company&#x27;s ERP pays later, after a person acts on the flag.</p>
+<p>A product question uses the same boxes. The rule is ap.product. The words include product. The filter names the product, so &quot;Is there a product named iPhone?&quot; reads match_product and sets payable when that name is present. &quot;Product 1&quot; does not filter, because the id is not an identify column. The password is revoked before that answer the same way.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

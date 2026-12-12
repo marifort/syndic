@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Every call has two names on it: SPIFFE and OpenFGA</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>Every call has two names on it: SPIFFE and OpenFGA</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-two-names.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/two-names.png</p>
+  <figure class="cover">
+    <img src="../headers/header-two-names.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This is the first follow to the main article. The main article says the call starts only when both the person and the program are allowed. This article is those two proofs, and the two relationships OpenFGA has to find before Syndic will issue a token.</p>
+<p>Alice asking is one fact. The program calling for her is another. Three products keep those facts apart. The company&#x27;s <strong>identity provider</strong> signs the person&#x27;s assertion. In the lab a shared HMAC key stands in for Okta, Azure AD, or the login you already run. A verifier for that real issuer is not in this tree. <strong>SPIRE</strong> names the running program with a <strong>SPIFFE ID</strong>, a name the program can prove. <strong>OpenFGA</strong> stores who, through which program, may use which tool. <strong>Syndic</strong> asks OpenFGA, and only then issues a token.</p>
+<figure class="diagram"><p class="marker">Insert image: two-names.png</p><img src="figures/two-names.png" alt="The identity provider signs the person. SPIRE names the program. Syndic asks OpenFGA about both. When both are allowed, Syndic issues a two-minute token. Bob, and a program OpenFGA never granted, receive no token."></figure>
+<p>The assertion has to carry sub, a non-empty groups list, audience pay-gateway, and idtyp user. The agent&#x27;s SPIFFE JWT uses that same audience. It is the audience of the front door. In the lab SPIRE names the demo screen spiffe://syndic.example/workload/ap-agent and the gateway spiffe://syndic.example/workload/pay-gateway. A customer can use the same idea with a Kubernetes service account. The gateway still receives a SPIFFE ID and checks it. How those two programs share one image is One image.</p>
+<p>OpenFGA stores relationships, not invoices. There is no tuple that says &quot;Alice may call match_invoice.&quot; Membership computes it. A person is a member of a group. That group is an allowed_group on the tool. The program has its own executor tuple on the same tool. Both have to be there. A corpus works the same way: reader_group for people, reader_agent for the program. The types are user, agent, group, tool, and corpus.</p>
+<p>python -m gateway install writes the reference relationships and exits if a check comes back wrong. Alice is in accounts payable. Bob is in engineering. The auditor is in access. Accounts payable may enter, search the rule, match an invoice, match a receipt, and record an invoice, and the accounts-payable agent may run each of those tools. A product catalog adds tool:match_product and tool:record_product the same way: the group is allowed_group, and the agent is executor. A read-only connector publishes only the match tool. Access may enter and may read the decision log. The agent may run that read too. Accounts payable and the agent may read the accounts-payable corpus.</p>
+<p>Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob&#x27;s group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. Alice can ask about an invoice. She cannot read the decision log. The auditor&#x27;s group can.</p>
+<p>The token Syndic issues is an on-behalf-of token. Its subject is the person. Its actor is the agent&#x27;s SPIFFE ID. Its audience is syndic, which is a different audience from the front door. It lasts two minutes. On tools/list and tools/call, that token and the workload JWT both have to be present, and the actor inside the token has to be the same SPIFFE ID as the workload header. initialize does not check either one. The model is not given the token or the workload JWT.</p>
+<p>When Syndic later logs in to Vault, it fetches a third JWT, for itself, with audience vault.syndic.example. Vault&#x27;s role accepts only the gateway&#x27;s SPIFFE ID. That login is One question, after the door opens. What the model may write once both names have passed is The model writes the sentence.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

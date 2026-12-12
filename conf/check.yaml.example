@@ -1,6 +1,6 @@
-# python -m gateway check --config conf/check.yaml
+# The demo check is conf/demo/check.yaml. The customer check is conf/real/check.yaml.
+# This file is the same lab list, kept so the older path still runs.
 # Omit a block, or a field, and the check keeps the gateway environment for it.
-# The lab command with no --config is this file with every field omitted.
 
 spire:
   socket: /opt/spire/sockets/agent/api.sock

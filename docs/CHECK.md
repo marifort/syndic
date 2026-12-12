@@ -57,7 +57,7 @@ A real question uses the same order. The gateway mints the role, reads or writes
 
 This pass reads the published rules in `RULES_DIR` and, unless the config says the store is the directory, `policy/tuples.yaml`. It does not call SPIRE, Vault, or OpenFGA.
 
-The rules have to load. A fixture whose `payable` or reasons disagree with the evaluator, an unknown field, an expression that is not a comparison, or a file that has both conditions and a table is `refuse:`. Those are the same sentences the gateway uses when it refuses a file.
+The rules have to load. A fixture whose `payable` or reasons disagree with the evaluator, an unknown field, an expression that is not a comparison, or a file that has both conditions and a table is `refuse:`. Those are the same sentences the gateway uses when it refuses a file. Submit for review on the Rules tab prints them in red. What to change on the form is in [Plain English](./PLAIN_ENGLISH.md#when-a-condition-or-a-fixture-is-refused).
 
 For each tool a published rule names, and for `console`, `search_policy`, `record_invoice`, and `decision-log`, the tuple file needs an `executor` tuple and an `allowed_group` tuple. A missing one is `tool <name> has no executor tuple` or `tool <name> has no allowed_group tuple`.
 
@@ -118,10 +118,10 @@ Alice, Bob, the auditor, the AP agent, and the notes bot are the lab's regressio
 
 ## The config file
 
-`--config` or `CHECK_CONFIG` points at a YAML file. `conf/check.yaml.example` is the lab filled in. Leave out a block, or a field, and the check keeps the value the gateway process already has from its environment. An unknown field is a refusal, so a typo does not silently keep the lab value.
+`--config` or `CHECK_CONFIG` points at a YAML file. `conf/demo/check.yaml` is the laptop filled in. `conf/real/check.yaml` is the same fields for the services you already run, with `tuples: store`. `conf/check.yaml.example` is the laptop list under the older path. Leave out a block, or a field, and the check keeps the value the gateway process already has from its environment. An unknown field is a refusal, so a typo does not silently keep the lab value.
 
 ```bash
-python -m gateway check --config conf/check.yaml.example
+python -m gateway check --config conf/demo/check.yaml
 ```
 
 `conf/check.yaml` is not created for you. Copy the example and change the fields you are replacing.

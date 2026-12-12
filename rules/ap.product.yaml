@@ -1,6 +1,6 @@
 id: ap.product
 tool: match_product
-version: 2
+version: 4
 record: product
 corpus: ap
 question: Is this product in the catalog?
@@ -38,3 +38,9 @@ fixtures:
   row:
     product_id: '2'
     name: null
+- name: tank1
+  payable: true
+  reasons: []
+  row:
+    product_id: '3'
+    name: tank1

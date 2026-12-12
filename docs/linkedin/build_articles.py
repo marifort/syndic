@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""Build LinkedIn paste pages from docs/ARTICLES.md.
+
+Writes one HTML file per article, an index, and the Mermaid sources under
+figures/. Render the sources with mermaid-cli after this script. The article
+wording stays in docs/ARTICLES.md. This file only changes the shape LinkedIn
+can accept: no Mermaid, no table, and a marked line where each picture goes.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "docs" / "ARTICLES.md"
+OUT = Path(__file__).resolve().parent
+FIGURES = OUT / "figures"
+
+# File stem for each Mermaid block, in the order it appears in that article.
+FIGURE_NAMES = {
+    "password": [
+        "password-concept",
+        "password-architecture",
+        "password-one-question",
+    ],
+    "two-names": ["two-names"],
+    "rule": ["rule"],
+    "question": ["question"],
+    "record": ["record"],
+    "image": ["image"],
+    "entity": ["entity"],
+}
+
+FIGURE_ALT = {
+    "password-concept": (
+        "A person asks through an agent. Syndic checks who asked, which program called, "
+        "and which rule applied, reads the ledger, and gives the password back before the "
+        "model writes the sentence. The ERP pays after a person acts."
+    ),
+    "password-architecture": (
+        "The repository holds the rules, the connectors, who may call, and where the gateway looks. "
+        "The image runs the gateway, the Rules process, and the demo page. The identity provider, "
+        "SPIRE, OpenFGA, Vault, Postgres, and the model stay outside."
+    ),
+    "password-one-question": (
+        "The clerk asks Syndic. Vault mints a temporary Postgres password. Postgres returns the row. "
+        "Syndic tells Vault to take the password back. The answer leaves, and the model writes the "
+        "sentence. The ERP sends the payment after a person decides."
+    ),
+    "two-names": (
+        "The identity provider signs the person. SPIRE names the program. Syndic asks OpenFGA about both. "
+        "When both are allowed, Syndic issues a two-minute token. Bob, and a program OpenFGA never granted, "
+        "receive no token."
+    ),
+    "rule": (
+        "The controller submits the YAML. The auditor publishes it. The model returns a where list. "
+        "The connector holds the query. Postgres returns the rows. The hit policy sets the flag. "
+        "The model writes the sentence under that flag."
+    ),
+    "question": (
+        "The agent brings the person and its SPIFFE JWT. OpenFGA allows both and Syndic issues a token. "
+        "search_policy returns the clause. The model returns a where list. Vault reads Postgres and the role "
+        "is revoked. The rule sets payable. One audit line is written. The model writes the sentence."
+    ),
+    "record": (
+        "A clerk asks to record a row. The model returns a JSON object of the write columns. OpenFGA allows "
+        "the person and the program. The connector role inserts one row and is revoked. The card names the row. "
+        "Payable waits."
+    ),
+    "image": (
+        "The image holds the gateway, the Rules process, and the demo page. You keep the identity provider, "
+        "SPIRE, OpenFGA, Vault, Postgres, and the model."
+    ),
+    "entity": (
+        "The operator applies the table and the Vault role. The directory editor publishes who may call. "
+        "The controller submits the rule. The auditor publishes it. Accounts payable asks and records."
+    ),
+}
+
+ARTICLE_RE = re.compile(
+    r'<a id="(?P<id>[^"]+)"></a>\s*'
+    r"Cover: \[(?P<cover>[^\]]+)\]\([^)]+\)\s*"
+    r"## (?P<title>[^\n]+)\n\n"
+    r"(?P<body>.*?)(?=\n<a id=\"|\Z)",
+    re.S,
+)
+
+CSS = """
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+"""
+
+JS = """
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+"""
+
+
+def github_href(url: str) -> str | None:
+    if url.startswith("http://") or url.startswith("https://"):
+        return url
+    if url.startswith("#"):
+        return None
+    path = url[2:] if url.startswith("./") else url
+    base, _, fragment = path.partition("#")
+    href = "https://github.com/marifort/syndic/blob/main/docs/" + base
+    if fragment:
+        href += "#" + fragment
+    return href
+
+
+def inline(source: str) -> str:
+    out: list[str] = []
+    i = 0
+    while i < len(source):
+        if source.startswith("**", i):
+            end = source.find("**", i + 2)
+            if end == -1:
+                out.append(html.escape(source[i:]))
+                break
+            out.append("<strong>" + inline(source[i + 2 : end]) + "</strong>")
+            i = end + 2
+            continue
+        if source.startswith("`", i):
+            end = source.find("`", i + 1)
+            if end == -1:
+                out.append(html.escape(source[i:]))
+                break
+            content = source[i + 1 : end]
+            out.append(html.escape(content))
+            i = end + 1
+            if content.endswith(".") and i < len(source) and source[i] == ".":
+                i += 1
+            continue
+        if source.startswith("[", i):
+            match = re.match(r"\[([^\]]+)\]\(([^)]+)\)", source[i:])
+            if match:
+                label = inline(match.group(1))
+                href = github_href(match.group(2))
+                if href is None:
+                    out.append(label)
+                else:
+                    out.append(f'<a href="{html.escape(href, quote=True)}">{label}</a>')
+                i += match.end()
+                continue
+        nxt = len(source)
+        for mark in ("**", "`", "["):
+            found = source.find(mark, i + 1)
+            if found != -1:
+                nxt = min(nxt, found)
+        out.append(html.escape(source[i:nxt]))
+        i = nxt
+    return "".join(out)
+
+
+def blocks(body: str):
+    lines = body.strip("\n").split("\n")
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.strip() == "":
+            i += 1
+            continue
+        if line.startswith("```mermaid"):
+            i += 1
+            buf: list[str] = []
+            while i < len(lines) and not lines[i].startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            if i < len(lines):
+                i += 1
+            yield ("mermaid", "\n".join(buf).strip("\n"))
+            continue
+        if line.startswith("|"):
+            buf = []
+            while i < len(lines) and lines[i].startswith("|"):
+                buf.append(lines[i])
+                i += 1
+            yield ("table", buf)
+            continue
+        if re.match(r"- ", line):
+            buf = []
+            while i < len(lines) and re.match(r"- ", lines[i]):
+                buf.append(lines[i][2:])
+                i += 1
+            yield ("ul", buf)
+            continue
+        if re.match(r"\d+\. ", line):
+            buf = []
+            while i < len(lines) and re.match(r"\d+\. ", lines[i]):
+                buf.append(re.sub(r"^\d+\. ", "", lines[i]))
+                i += 1
+            yield ("ol", buf)
+            continue
+        buf = [line.strip()]
+        i += 1
+        while i < len(lines) and lines[i].strip() != "":
+            if (
+                lines[i].startswith("```")
+                or lines[i].startswith("|")
+                or re.match(r"- ", lines[i])
+                or re.match(r"\d+\. ", lines[i])
+            ):
+                break
+            buf.append(lines[i].strip())
+            i += 1
+        yield ("p", " ".join(buf))
+
+
+def table_items(rows: list[str]) -> list[str]:
+    items = []
+    for row in rows:
+        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        if not cells or set(cells[0]) <= {"-", ":"} or cells[0] in {"Order", "---"}:
+            continue
+        if all(set(cell) <= {"-", ":"} for cell in cells):
+            continue
+        check = re.sub(r"`([^`]*)`", r"\1", cells[1])
+        reason = re.sub(r"`([^`]*)`", r"\1", cells[2])
+        items.append(f"{check}. Reason when it fails: {reason}.")
+    return items
+
+
+def page(title: str, banner: str, article: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{html.escape(title)}</title>
+  <style>{CSS}</style>
+</head>
+<body>
+{banner}
+{article}
+<script>{JS}</script>
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    text = SOURCE.read_text()
+    found = list(ARTICLE_RE.finditer(text))
+    if [match.group("id") for match in found] != list(FIGURE_NAMES):
+        raise SystemExit("Article ids do not match FIGURE_NAMES. Check docs/ARTICLES.md.")
+
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    index_items = []
+
+    for match in found:
+        article_id = match.group("id")
+        title = match.group("title").strip()
+        cover = match.group("cover")
+        names = FIGURE_NAMES[article_id]
+        parts = ['<article id="article">']
+        figure_index = 0
+        for kind, payload in blocks(match.group("body")):
+            if kind == "p":
+                if re.fullmatch(r"https?://\S+", payload):
+                    url = html.escape(payload, quote=True)
+                    parts.append(f'<p><a href="{url}">{url}</a></p>')
+                else:
+                    parts.append(f"<p>{inline(payload)}</p>")
+            elif kind == "ul":
+                items = "".join(f"<li>{inline(item)}</li>" for item in payload)
+                parts.append(f"<ul>{items}</ul>")
+            elif kind == "ol":
+                items = "".join(f"<li>{inline(item)}</li>" for item in payload)
+                parts.append(f"<ol>{items}</ol>")
+            elif kind == "table":
+                items = "".join(f"<li>{html.escape(item)}</li>" for item in table_items(payload))
+                parts.append(f"<ol>{items}</ol>")
+            elif kind == "mermaid":
+                if figure_index >= len(names):
+                    raise SystemExit(f"{article_id} has more diagrams than FIGURE_NAMES")
+                stem = names[figure_index]
+                figure_index += 1
+                (FIGURES / f"{stem}.mmd").write_text(payload + "\n")
+                alt = html.escape(FIGURE_ALT[stem], quote=True)
+                parts.append(
+                    "<figure class=\"diagram\">"
+                    f"<p class=\"marker\">Insert image: {stem}.png</p>"
+                    f"<img src=\"figures/{stem}.png\" alt=\"{alt}\">"
+                    "</figure>"
+                )
+            else:
+                raise SystemExit(f"Unknown block {kind}")
+        if figure_index != len(names):
+            raise SystemExit(f"{article_id} used {figure_index} diagrams, expected {len(names)}")
+        parts.append("</article>")
+
+        figure_list = ", ".join(f"figures/{name}.png" for name in names)
+        banner = f"""<section class="banner">
+  <h1>{html.escape(title)}</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/{html.escape(cover)}</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: {html.escape(figure_list)}</p>
+  <figure class="cover">
+    <img src="../headers/{html.escape(cover)}" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>"""
+        (OUT / f"{article_id}.html").write_text(page(title, banner, "\n".join(parts)))
+        index_items.append((article_id, title, cover, names))
+
+    items_html = []
+    for article_id, title, cover, names in index_items:
+        figures = "".join(f"<li><code>figures/{html.escape(name)}.png</code></li>" for name in names)
+        items_html.append(
+            "<li>"
+            f"<a href=\"{article_id}.html\">{html.escape(title)}</a>"
+            f"<div>Cover: <code>docs/headers/{html.escape(cover)}</code></div>"
+            f"<ul>{figures}</ul>"
+            "</li>"
+        )
+    follow = len(index_items) - 1
+    follow_word = ["one", "two", "three", "four", "five", "six", "seven", "eight"][follow - 1]
+    index_banner = f"""<section class="banner">
+  <h1>LinkedIn articles</h1>
+  <p>Open an article, select its text, and paste it into LinkedIn. The steps for placing a diagram in the middle of the text are in <a href="PUBLISHING.md">PUBLISHING.md</a>.</p>
+  <p>Publish the main article first, then the {follow_word} that follow.</p>
+</section>"""
+    index_body = '<ol class="nav">' + "".join(items_html) + "</ol>"
+    (OUT / "index.html").write_text(page("LinkedIn articles", index_banner, index_body))
+    print(f"Wrote {len(index_items)} articles and {sum(len(n) for _, _, _, n in index_items)} diagrams.")
+
+
+if __name__ == "__main__":
+    main()

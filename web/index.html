@@ -17,7 +17,15 @@
         <button type="button" role="tab" id="tab-policy" aria-controls="panel-policy" aria-selected="false">Policy</button>
         <button type="button" role="tab" id="tab-product" aria-controls="panel-product" aria-selected="false">Product</button>
       </div>
-      <div class="who" id="who">alice · accounts payable</div>
+      <label class="who" for="screen-person">Person
+        <select id="screen-person">
+          <option value="alice" selected>alice · accounts payable</option>
+          <option value="bob">bob · engineering</option>
+          <option value="controller">controller · rules</option>
+          <option value="openfga">openfga · directory</option>
+          <option value="auditor">auditor · decisions</option>
+        </select>
+      </label>
     </header>
 
     <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask">

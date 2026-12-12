@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Policy screen.
 
-The controller drafts a rule. The access reader publishes it, and the running
-gateway reloads that file when the fixtures pass. The same reader drafts tuples
-and publishes them into the current OpenFGA store. The model editor writes a
-file. It does not change the model id the gateway is using.
+The controller drafts a rule. The auditor publishes it, and the running
+gateway reloads that file when the fixtures pass. The directory editor drafts
+tuples and publishes them into the current OpenFGA store. That same person
+writes the model file. It does not change the model id the gateway is using.
 """
 from __future__ import annotations
 
@@ -62,6 +62,7 @@ WEB = os.environ.get("WEB_URL", "http://web:8787").rstrip("/")
 
 RULE_AUTHORS = {"controller"}
 ACCESS = {"auditor"}
+DIRECTORY = {"openfga"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -171,8 +172,9 @@ def state() -> dict:
     running = running_model()
     return {
         "people": [
-            {"id": "controller", "label": "controller · control"},
-            {"id": "auditor", "label": "auditor · access"},
+            {"id": "controller", "label": "controller · rules"},
+            {"id": "openfga", "label": "openfga · directory"},
+            {"id": "auditor", "label": "auditor · decisions"},
         ],
         "connectors": [
             {"name": str(item.get("name") or ""), "fields": _field_names(item)}
@@ -207,7 +209,7 @@ def state() -> dict:
 
 def save_rule(person: str, payload: dict, status: str) -> tuple[int, dict]:
     if person not in RULE_AUTHORS:
-        return 400, {"error": "The controller drafts a rule. The access reader publishes it."}
+        return 400, {"error": "The controller drafts a rule. The auditor publishes it."}
     document = save_rule_draft(person, payload.get("rule") or {}, status)
     word = "Submitted for review." if status == "pending_review" else "Draft saved. It is not the rule the gateway is running."
     return 200, {"status": word, "draft": document}
@@ -215,7 +217,7 @@ def save_rule(person: str, payload: dict, status: str) -> tuple[int, dict]:
 
 def reject_rule(person: str, rule_id: str) -> tuple[int, dict]:
     if person not in ACCESS:
-        return 400, {"error": "The access reader sends a rule back."}
+        return 400, {"error": "The auditor sends a rule back."}
     if rule_draft(rule_id) is None:
         return 400, {"error": "there is no draft of that rule"}
     set_rule_status(rule_id, "draft")
@@ -224,7 +226,7 @@ def reject_rule(person: str, rule_id: str) -> tuple[int, dict]:
 
 def publish_rule(person: str, rule_id: str) -> tuple[int, dict]:
     if person not in ACCESS:
-        return 400, {"error": "The access reader publishes a rule."}
+        return 400, {"error": "The auditor publishes a rule."}
     document = rule_draft(rule_id)
     if document is None:
         return 400, {"error": "there is no draft of that rule"}
@@ -252,16 +254,16 @@ def publish_rule(person: str, rule_id: str) -> tuple[int, dict]:
 
 
 def save_tuples_draft(person: str, payload: dict, status: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader drafts tuples."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor drafts tuples."}
     document = save_tuple_draft(person, payload.get("tuples") or [], status)
     word = "Submitted for review. The live store is unchanged." if status == "pending_review" else "Draft saved. The live store is unchanged."
     return 200, {"status": word, "draft": document}
 
 
 def reject_tuples(person: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader sends tuples back."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor sends tuples back."}
     if tuple_draft() is None:
         return 400, {"error": "there is no tuple draft"}
     set_tuple_status("draft")
@@ -269,8 +271,8 @@ def reject_tuples(person: str) -> tuple[int, dict]:
 
 
 def publish_tuple_draft(person: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader publishes tuples."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor publishes tuples."}
     document = tuple_draft()
     if document is None:
         return 400, {"error": "there is no tuple draft"}
@@ -283,16 +285,16 @@ def publish_tuple_draft(person: str) -> tuple[int, dict]:
 
 
 def save_users_draft(person: str, payload: dict, status: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader adds a user."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor adds a user."}
     document = save_user_draft(person, payload.get("users") or [], status)
     word = "Submitted for review. The ask screen is unchanged." if status == "pending_review" else "Draft saved. The ask screen is unchanged."
     return 200, {"status": word, "draft": document}
 
 
 def reject_users(person: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader sends users back."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor sends users back."}
     if user_draft() is None:
         return 400, {"error": "there is no user draft"}
     set_user_status("draft")
@@ -300,8 +302,8 @@ def reject_users(person: str) -> tuple[int, dict]:
 
 
 def publish_user_draft(person: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader publishes users."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor publishes users."}
     document = user_draft()
     if document is None:
         return 400, {"error": "there is no user draft"}
@@ -396,8 +398,8 @@ def _connector_schema() -> dict:
 
 
 def save_model(person: str, raw: object) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader edits the model."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor edits the model."}
     if not isinstance(raw, dict):
         return 400, {"error": "the model is not a JSON object"}
     document = save_proposed_model(raw)
@@ -405,8 +407,8 @@ def save_model(person: str, raw: object) -> tuple[int, dict]:
 
 
 def check_model(person: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader checks the model."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor checks the model."}
     problem = check_proposed_model()
     if problem:
         return 400, {"error": problem}
@@ -414,8 +416,8 @@ def check_model(person: str) -> tuple[int, dict]:
 
 
 def stage_model(person: str) -> tuple[int, dict]:
-    if person not in ACCESS:
-        return 400, {"error": "The access reader stages the model."}
+    if person not in DIRECTORY:
+        return 400, {"error": "The directory editor stages the model."}
     problem = stage_proposed_model()
     if problem:
         return 400, {"error": problem}

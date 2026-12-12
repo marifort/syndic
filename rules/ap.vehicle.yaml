@@ -1,0 +1,40 @@
+id: ap.vehicle
+tool: match_vehicle
+version: 1
+record: vehicle
+corpus: ap
+question: Is this vehicle in the fleet?
+when_all:
+- field: name
+  op: present
+  reason: vehicle has no name
+cite: A named vehicle is in the fleet.
+when_payable: Vehicle {vehicle_id} is in the fleet
+when_refused: Vehicle {vehicle_id} has no name
+when_missing: No vehicle matched
+when_unnamed: The question did not name a vehicle
+when_declined: Outside accounts payable
+answer_when_query_has:
+- vehicle
+decline_when_query_has:
+- compensation
+- payroll
+- salary
+- staff
+decline: No accounts-payable passage is close enough. This corpus does not include payroll.
+asks:
+- Is there a vehicle named van?
+fixtures:
+- name: van
+  payable: true
+  reasons: []
+  row:
+    vehicle_id: '1'
+    name: van
+- name: blank
+  payable: false
+  reasons:
+  - vehicle has no name
+  row:
+    vehicle_id: '2'
+    name: null

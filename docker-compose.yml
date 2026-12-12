@@ -89,30 +89,11 @@ services:
     user: "1003:1003"
     pid: "service:spire-agent"
     command: ["gateway"]
-    env_file: .state/fga.env
+    env_file:
+      - conf/demo/gateway.env
+      - .state/fga.env
     environment:
       PYTHONPATH: /opt/app
-      SPIRE_SOCKET: /opt/spire/sockets/agent/api.sock
-      VAULT_ADDR: http://vault:8200
-      FGA_API_URL: http://openfga:8080
-      PGHOST: postgres
-      PGPORT: "5432"
-      PGDATABASE: payables
-      IDP_JWT_SECRET: syndic-idp-hmac-key-not-for-production-use
-      OBO_JWT_SECRET: syndic-obo-hmac-key-not-for-production-use
-      AUDIT_PATH: /opt/app/state/audit.jsonl
-      ROLE_PATH: /opt/app/state/last_role.txt
-      JWKS_PATH: /opt/app/state/jwks.json
-      RULES_DIR: /opt/app/rules
-      CONNECTORS_DIR: /opt/app/connectors
-      POLICY_DIR: /opt/app/policy
-      PAYROLL_PATH: /opt/app/corpus/payroll/staff-pay.md
-      TRUST_DOMAIN: syndic.example
-      GATEWAY_AUDIENCE: pay-gateway
-      RESOURCE_AUDIENCE: syndic
-      VAULT_AUDIENCE: vault.syndic.example
-      GATEWAY_SPIFFE_ID: spiffe://syndic.example/workload/pay-gateway
-      VAULT_RECORD_ROLE: ap-invoice-record
     volumes:
       - ./gateway:/opt/app/gateway:ro
       - ./rules:/opt/app/rules:ro
@@ -147,22 +128,10 @@ services:
       - "8787:8787"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    env_file:
+      - conf/demo/web.env
     environment:
       PYTHONPATH: /opt/app
-      SPIRE_SOCKET: /opt/spire/sockets/agent/api.sock
-      GATEWAY_URL: http://gateway:9090
-      PUBLISH_URL: http://publish:8789
-      IDP_JWT_SECRET: syndic-idp-hmac-key-not-for-production-use
-      GATEWAY_AUDIENCE: pay-gateway
-      RESOURCE_AUDIENCE: syndic
-      WEB_ROOT: /opt/app/web
-      RULES_DIR: /opt/app/rules
-      CONNECTORS_DIR: /opt/app/connectors
-      POLICY_DIR: /opt/app/policy
-      DECISIONS_PATH: /opt/app/state/decisions.jsonl
-      OLLAMA_URL: http://host.docker.internal:11434
-      OLLAMA_CHAT_MODEL: qwen2.5:7b
-      VAULT_RECORD_ROLE: ap-invoice-record
     volumes:
       - ./gateway:/opt/app/gateway:ro
       - ./rules:/opt/app/rules:ro
@@ -186,20 +155,11 @@ services:
     command: ["publish"]
     ports:
       - "8789:8789"
-    env_file: .state/fga.env
+    env_file:
+      - conf/demo/publish.env
+      - .state/fga.env
     environment:
       PYTHONPATH: /opt/app
-      GATEWAY_URL: http://gateway:9090
-      WEB_URL: http://web:8787
-      FGA_API_URL: http://openfga:8080
-      RULES_DIR: /opt/app/rules
-      CONNECTORS_DIR: /opt/app/connectors
-      POLICY_DIR: /opt/app/policy
-      HISTORY_DIR: /opt/app/history
-      FGA_MODEL_PATH: /opt/app/model/authorization-model.json
-      PROPOSED_MODEL_PATH: /opt/app/model/proposed.json
-      PAYROLL_PATH: /opt/app/corpus/payroll/staff-pay.md
-      WEB_ROOT: /opt/app/web/publish
     volumes:
       - ./gateway:/opt/app/gateway:ro
       - ./rules:/opt/app/rules

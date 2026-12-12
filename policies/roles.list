@@ -4,3 +4,5 @@ ap-invoice-record record_creation.sql record_revocation.sql
 ap-receipt-match receipt_creation.sql receipt_revocation.sql
 ap-product-match ap-product-match.creation.sql ap-product-match.revocation.sql
 ap-product-record ap-product-record.creation.sql ap-product-record.revocation.sql
+ap-vehicle-match ap-vehicle-match.creation.sql ap-vehicle-match.revocation.sql
+ap-vehicle-record ap-vehicle-record.creation.sql ap-vehicle-record.revocation.sql

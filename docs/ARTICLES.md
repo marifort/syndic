@@ -1,8 +1,8 @@
 # Articles
 
-Six drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid, so export the figure and insert it in the body. The words under a figure name the product that does each step.
+Seven drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
 
-The main article is the map. A reader can share it with no setup. The five that follow do not retell it. Each one opens on the piece the main article only names.
+The main article is the map. A reader can share it with no setup. The six that follow do not retell it. Each one opens on the piece the main article only names.
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
@@ -12,6 +12,7 @@ The main article is the map. A reader can share it with no setup. The five that 
 | Third | [One question, after the door opens: OpenFGA, then Vault](#question) | The Northwind call, in order, and what one audit line stores |
 | Fourth | [Recording stores the row: MCP, OpenFGA, and Vault](#record) | Inserting an invoice or a product. `payable` waits for a later question |
 | Fifth | [One image: SPIRE, Vault, OpenFGA, and the model](#image) | Which process SPIRE names, what you keep, and what is not in this tree |
+| Sixth | [Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep](#entity) | Who applies the table, who publishes tuples, who submits the rule, and what `conf/real/` replaces |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -50,7 +51,7 @@ flowchart TD
   words --> pay
 ```
 
-Syndic ships as one image and two processes. The gateway answers the question, on port 9090. It is the only process that may log in to Vault. The Rules process, on port 8789, is how a controller publishes the file the gateway runs. That process cannot borrow a database password. A demo page on port 8787 stays in the image so the questions can be shown. Your agent takes those calls.
+Syndic ships as one image and two processes. The gateway answers the question, on port 9090. It is the only process that may log in to Vault. The Rules process, on port 8789, is where a controller submits the file and an auditor publishes it. That process cannot borrow a database password. A demo page on port 8787 stays in the image so the questions can be shown. Your agent takes those calls.
 
 What the gateway includes starts as five tools. None of them pays a vendor. A new connector adds the tools for that row.
 
@@ -58,7 +59,7 @@ What the gateway includes starts as five tools. None of them pays a vendor. A ne
 - `match_invoice` reads the invoice and sets `payable` from the published rule. The database login is revoked before that result returns.
 - `match_receipt` does the same for a goods receipt.
 - `record_invoice` inserts an invoice. `payable` waits for a later question.
-- `list_decisions` returns the audit lines to the access reader. The password is not in them.
+- `list_decisions` returns the audit lines to the auditor. The password is not in them.
 
 A product catalog is the worked addition. `match_product` reads a product by name. `record_product` inserts one. The same pattern fits the next table: `match_<name>` for the question, and `record_<name>` when the Record screen should insert. The steps are [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
@@ -69,7 +70,7 @@ The configuration is the repository, not a screen full of secrets. Each piece ha
 - **Rules** live in `rules/`. `ap.pay.yaml` pays an invoice. `ap.receive.yaml` accepts a goods receipt. `ap.product.yaml` says a named product is in the catalog. The gateway loads that directory at `RULES_DIR`. How a file is published is [The model writes the sentence](#rule).
 - **Connectors** live in `connectors/`. `invoice.yaml` and `receipt.yaml` hold the query and the Vault role for that one read. `product.yaml` is the same shape for a catalog, and its write block holds the insert. The gateway mounts that directory at `CONNECTORS_DIR`. The Connectors tab edits the file. Which columns a filter may name is the same article.
 - **Who may call** lives in `model/authorization-model.json` and `policy/tuples.yaml`. Install loads both into OpenFGA. The relationships are [Every call has two names on it](#two-names).
-- **Where the gateway looks** lives in `conf/gateway.env.example`: Vault, OpenFGA, Postgres, SPIRE, the rule directory, and the audit file. The database password is not in that file.
+- **Where the gateway looks** lives in `conf/gateway.env.example`: Vault, OpenFGA, Postgres, SPIRE, the rule directory, and the audit file. `conf/demo/` fills that list for the laptop. `conf/real/` is the same list for the services you already run. The database password is not in either file.
 - **The decision** lives in the gateway's audit file. What one line stores is [One question, after the door opens](#question).
 
 The picture is the architecture. The repository holds the rules, the connectors, who may call, and where the gateway looks. The image runs the gateway and the Rules process. The demo page is in that image so the questions can be shown. Your agent takes those calls. The identity provider, SPIRE, OpenFGA, Vault, Postgres, and the model stay outside. The gateway is the only process that logs in to Vault. The audit file is the line it writes. Nothing in the image pays a vendor. Which program SPIRE names, and what this tree leaves out, is [One image](#image).
@@ -141,7 +142,7 @@ flowchart TD
 
 Read the figure from the top. The clerk does not talk to the database. Syndic borrows a password, reads the row, and gives the password back before the answer leaves.
 
-The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from a file a controller published, which is [The model writes the sentence](#rule). Inserting a new invoice, or a product, is a different tool, and the flag waits: [Recording stores the row](#record). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
+The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from the published rule, which is [The model writes the sentence](#rule). Inserting a new invoice, or a product, is a different tool, and the flag waits: [Recording stores the row](#record). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
 
 Months later an auditor can open that same decision. The line is the one [the question article](#question) lists.
 
@@ -199,11 +200,11 @@ Cover: [header-rule.jpg](./headers/header-rule.jpg)
 
 This is the second follow to [the main article](#password). The main article says a published rule sets `payable` and the model writes the sentence. This article is the file, the columns the model may touch, and the path a draft takes before a question can read it.
 
-The yes or the no is a YAML file a controller published. The sentence under it is the model. **Syndic's Rules process** stores the file. The model, **Ollama** in the lab, returns a filter. A **connector file** holds the Postgres query. Syndic runs the rule on each row the query returns. The password around that read is the main article. This article starts at the file.
+The yes or the no is a YAML file. The controller submits it. The auditor publishes it. The sentence under it is the model. **Syndic's Rules process** stores the file. The model, **Ollama** in the lab, returns a filter. A **connector file** holds the Postgres query. Syndic runs the rule on each row the query returns. The password around that read is the main article. This article starts at the file.
 
 ```mermaid
 flowchart TD
-  rules["Controller submits.<br/>Access reader<br/>publishes the YAML"]
+  rules["Controller submits.<br/>Auditor<br/>publishes the YAML"]
   filter["The model returns<br/>a where list<br/>on identify columns"]
   connector["Connector file:<br/>the SELECT,<br/>and decide columns"]
   rows["Postgres returns<br/>the matching rows"]
@@ -229,11 +230,11 @@ A condition is `eq`, `present`, `lte`, `gte`, `in`, or `expr` on one connector f
 
 The invoice fixtures are 4411, 4412, and 4413. The receipt fixtures are 12, 13, and 14. The gateway runs every fixture at startup. A fixture whose `payable` or reasons disagree with the evaluator stops the process. A passage in the file cannot set the flag. Zero rows, after the password has already been taken back, is the rule's `when_missing`. Several rows are several flags. One vendor filter can pay one invoice and refuse another. The worked example is [One question, after the door opens](#question).
 
-Publishing is a second pair of names, and they are not the two on the call. The controller drafts a rule and submits it. The access reader publishes that submitted copy. A draft that was only saved is refused. Send back returns it to a draft and leaves the published file as it was. The fixtures run again before the new file is kept. The version has to increase when the clause, the hit policy, the conditions, the decision table, the tool, the record, the corpus, the question, or the word lists change, because the audit line stores the rule id and the version together. When the fixtures pass, the gateway reloads the directory. When they fail, the previous file stays and the process does not exit. That is a different outcome from startup, where a bad fixture stops the process. A publish also keeps the previous bytes and the new bytes under `history/` with a UTC timestamp. Drafts live in `policy/drafts/` and are not what a question reads. A new tool name loads with the rule and stays uncallable until the tuples from [the first follow](#two-names) name it.
+Publishing is a second pair of names, and they are not the two on the call. The controller drafts a rule and submits it. The auditor publishes that submitted copy. A draft that was only saved is refused. Send back returns it to a draft and leaves the published file as it was. The fixtures run again before the new file is kept. The version has to increase when the clause, the hit policy, the conditions, the decision table, the tool, the record, the corpus, the question, or the word lists change, because the audit line stores the rule id and the version together. When the fixtures pass, the gateway reloads the directory. When they fail, the previous file stays and the process does not exit. That is a different outcome from startup, where a bad fixture stops the process. A publish also keeps the previous bytes and the new bytes under `history/` with a UTC timestamp. Drafts live in `policy/drafts/` and are not what a question reads. A new tool name loads with the rule and stays uncallable until the tuples from [the first follow](#two-names) name it.
 
 The file also holds the clause `search_policy` can return, and the word lists that select a pay clause, a receipt clause, or the payroll decline. That call never opens Vault. It is the next article.
 
-A second business rule on a connector the gateway already knows is another YAML file, with its own tool name. A new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. `./scripts/new_model.sh` writes the first files. `--write` adds the insert tool. The Connectors tab edits the YAML after that. `./scripts/build_form.sh` rebuilds the form when its source changes. The ask screen and the record screen do not change. The worked catalog, including the sentences, is [Adding a model](./NEW_MODEL.md#product-step-by-step).
+A second business rule on a connector the gateway already knows is another YAML file, with its own tool name. A new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. `./scripts/add_model.sh` writes the files, applies the table, and registers the Vault role, then stops. The directory editor publishes the tuples that command prints. The controller submits the rule and the auditor publishes it. Who does the same work from a script, and what you keep when the laptop is gone, is [A new kind of row](#entity). `--write` adds the insert tool. The Connectors tab edits the YAML after that. `./scripts/build_form.sh` rebuilds the form when its source changes. It is not part of each new row. The ask screen and the record screen do not change. The worked catalog, including the sentences, is [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
 https://github.com/marifort/syndic
 
@@ -318,7 +319,7 @@ Cover: [header-image.jpg](./headers/header-image.jpg)
 
 ## One image, and the products it refuses to swallow: SPIRE, Vault, OpenFGA, and the model
 
-This is the fifth follow, and it comes last. [The main article](#password) already draws the repository, the two processes, and the services outside the image. This article is who SPIRE names inside that image, what you keep running, and what this tree does not contain.
+This is the fifth follow. [The main article](#password) already draws the repository, the two processes, and the services outside the image. This article is who SPIRE names inside that image, what you keep running, and what this tree does not contain.
 
 Syndic ships as one container image. In production two processes matter. The **gateway** answers the question. It is the only process that may log in to Vault. The **Rules process** publishes the YAML file. It cannot borrow a database password. The demo page stays in the image so the reference questions can be shown. Your agent takes its calls.
 
@@ -350,14 +351,55 @@ flowchart TD
 
 In the lab compose file the gateway container runs as uid 1003, so SPIRE names it `pay-gateway`. The demo page runs as uid 1001, so SPIRE names it the accounts-payable agent. The Rules process runs as root, and SPIRE does not name it. Docker therefore shows three containers from the image `syndic`. Those uids are the lab's choice. A deployment keeps the split: the gateway is the workload that can mint a database role, and the process that publishes the file is not that workload.
 
-Ask, Record, and Decisions on the demo page are the accounts-payable program for the lab. They share the token exchange, the MCP client, and the SPIFFE call with the code your agent calls. Policy on the same page is a window onto the Rules process. The page forwards `/policy/` to port 8789. The process that writes the file stays separate. In production your agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, and the controller still publishes the file.
+Ask, Record, and Decisions on the demo page are the accounts-payable program for the lab. They share the token exchange, the MCP client, and the SPIFFE call with the code your agent calls. The person menu leaves each person with their own screens. Alice sees Ask and Record. Bob sees Ask. The controller sees the rule draft and the connector. The directory editor sees Users, Tuples, and Model. The auditor sees Decisions and the rule publish. Policy on the same page is a window onto the Rules process. The page forwards `/policy/` to port 8789. The process that writes the file stays separate. In production your agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, and the controller still submits the file for the auditor to publish.
 
 Inside the image the tree is small. `/opt/app/gateway` is the gateway, the Rules process, the demo screens, and the OpenFGA installer. `/opt/app/rules/` holds the published rules, including `ap.pay.yaml`, `ap.receive.yaml`, and, once you add it, `ap.product.yaml`. `/opt/app/connectors/` holds the queries and the writes. `/opt/app/model/authorization-model.json` is the model `install` writes. `/opt/app/web` is the demo, including the connector form at `web/publish/connector-form.js`. `/opt/app/corpus/payroll/staff-pay.md` is the payroll memo, on disk so a closed corpus is visible. `/usr/local/bin/spire-agent` is the client a process uses to fetch its own workload JWT. The image build copies the published rules. It does not copy `history/`. The form is built with `./scripts/build_form.sh` before that copy. The running image does not need Node.
 
-You keep the services in the right-hand group. Point the names in `conf/gateway.env.example` at the ones you already run. The database password is not one of those names. Vault mints it for one read, which is the main article. SPIRE, OpenFGA, the assertion, and the token are [the first follow](#two-names). The model stays yours to call. The gateway never calls it.
+You keep the services in the right-hand group. Fill `conf/real/gateway.env` with the ones you already run. `conf/demo/` is the laptop those names replace. The database password is not one of those names. Vault mints it for one read, which is the main article. SPIRE, OpenFGA, the assertion, and the token are [the first follow](#two-names). The model stays yours to call. The gateway never calls it.
 
-Three fittings are not in this tree. A verifier for your real identity provider: the image checks a shared HMAC secret. A real login on the Rules screen: the lab's person menu chooses controller or access reader, and it is not an OpenFGA user. A signed audit file: the gateway appends a JSON line, and that line is the record [the question article](#question) lists. The lab's Vault, SPIRE, and OpenFGA are reference copies, including a Vault root token that exists only for the laptop.
+Three fittings are not in this tree. A verifier for your real identity provider: the image checks a shared HMAC secret. A real login on the Rules screen: the lab's person menu chooses the clerk, the controller, the directory editor, or the auditor. The controller and the directory editor are menu ids. The auditor is also `user:auditor`, because Decisions is a real call. A signed audit file: the gateway appends a JSON line, and that line is the record [the question article](#question) lists. The lab's Vault, SPIRE, and OpenFGA are reference copies, including a Vault root token that exists only for the laptop.
 
 The public repository is Apache License 2.0.
+
+https://github.com/marifort/syndic
+
+<a id="entity"></a>
+
+Cover: [header-entity.jpg](./headers/header-entity.jpg)
+
+## Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep
+
+This is the sixth follow, and it comes last. [The rule article](#rule) says a new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. This article is who does each of those on the laptop, and which of those files you keep when the laptop's scripts are gone.
+
+Four duties stay apart. The operator applies the table and the Vault role. The directory editor publishes who may call. The controller submits the rule. The auditor publishes that submitted copy. Accounts payable then asks and records. The form never grants a database login. SPIRE, Postgres, and Vault stay off the person menu.
+
+In the lab, that split is enforced by the person menu and by a role check in the Rules process. It is not a login. The menu is not a password, and the process trusts the person named in the request. A deployment puts a real login in front of that process, so the role comes from the caller's identity and not from the request.
+
+```mermaid
+flowchart TD
+  op["Operator applies<br/>the table and<br/>the Vault role"]
+  dir["Directory editor<br/>publishes who<br/>may call"]
+  ctrl["Controller submits<br/>the rule and<br/>saves the connector"]
+  aud["Auditor publishes<br/>that submitted rule"]
+  ask["Accounts payable<br/>asks and records"]
+  op --> ask
+  dir --> ask
+  ctrl --> aud --> ask
+```
+
+On the laptop, `./scripts/add_model.sh` is the operator. It writes the migration, the Vault role, and `connectors/<name>.yaml`, applies the table, registers the role, and restarts the gateway and the demo page when they are already up. It prints the tuple lines and stops. The directory editor, menu id `openfga`, publishes those lines on Users, Tuples, and Model. The controller submits the rule on Rules. The auditor publishes it. `./scripts/build_form.sh` rebuilds the connector form when `ui/src/form.jsx` changes. A new connector file does not need that build.
+
+`./scripts/add_entity.sh` is the same work with the clicks filled in, so a demo row can be asked immediately. The five words are the connector name, the noun on the screen, the table, the sample name, and the place the headline uses. One vehicle is `./scripts/add_entity.sh vehicle Vehicle vehicles van "in the fleet"`. `./scripts/demo/add_all.sh` runs vehicle, then warehouse, then contract. Each call writes a table with `id` and `name`, a connector, four tuples, and `rules/ap.<name>.yaml` at version 1. The condition is `name` present. The script appends the tuple lines to `policy/tuples.yaml`, then writes the rule file. When the policy screen is up, and `policy/drafts/tuples.json` is not open, it then submits the tuple file as `openfga` and publishes it. The gateway reloads the rule last, so Ask can use it without the two screen clicks. A rule a person edits still goes through the controller and the auditor. A fixture that fails deletes `rules/ap.<name>.yaml` and leaves the table and the connector. The script stops if `connectors/<name>.yaml` already exists. It does not record a row.
+
+The sentences, after `./scripts/bootstrap.sh`, are on http://127.0.0.1:8787 as `alice · accounts payable`. Record: "Record a Vehicle named van." Ask, on `ap.vehicle`: "Is there a vehicle named van?" Warehouse and contract use the same shape. The hand path for one of them, including the screen clicks the script skips, is [Vehicle, step by step](./NEW_MODEL.md#vehicle-step-by-step).
+
+The files a question reads are the same on the laptop and on the services you already run.
+
+- **Rules** live in `rules/`. The gateway loads that directory at `RULES_DIR`. A draft under `policy/drafts/` is not what a question reads.
+- **Connectors** live in `connectors/`. The gateway mounts that directory at `CONNECTORS_DIR`. The connector holds the `SELECT`, the Vault role, and the insert when there is one.
+- **Who may call** lives in `model/authorization-model.json` and `policy/tuples.yaml`. Install loads both into OpenFGA. The reference checks still have to pass: Alice can ask and cannot read the decision log, Bob cannot enter, the auditor can read the log and cannot match an invoice.
+- **Where the gateway looks** lives in `conf/gateway.env.example`. `conf/demo/` fills that list for the laptop. `conf/real/` is the same list with your addresses left blank. The database password is in neither file. Vault mints it.
+
+What you do not keep is the script. Apply the migration in the change process you already use, and register the Vault role there. Point `conf/real/gateway.env` at the Postgres, Vault, OpenFGA, and SPIRE you already run. Their directory writes the tuples, which is the control plane the Users, Tuples, and Model tabs stand in for. A real login in front of the Rules process replaces the person menu: the controller may submit, the auditor may publish and may read the decision log, and the directory editor's tabs leave once that directory is theirs. Their agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, on its own, and it still cannot borrow a database password. That split is [One image](#image).
 
 https://github.com/marifort/syndic

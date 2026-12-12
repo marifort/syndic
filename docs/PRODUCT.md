@@ -36,7 +36,7 @@ Without those proofs, the company has two ordinary choices. Leave the check on a
 
 Paying the vendor stays with the ERP. A person still decides to act on `payable`. Syndic records the decision and stops there.
 
-Company policy stays with the controller. They publish the rule file. Syndic runs that file. It does not invent a new payment policy from the model's memory.
+Company policy stays with the controller. They submit the rule file. The auditor publishes it. Syndic runs that file. It does not invent a new payment policy from the model's memory.
 
 Identity, workload names, the ledger, and the place passwords are minted stay with the customer. Syndic calls them. The image does not contain them.
 
@@ -55,9 +55,10 @@ There is no SQL console in the product. Postgres is the ledger. The screens do n
 | Who | What they own |
 |-----|----------------|
 | Access team | The gateway, the authorization model, the workload identities, and the decision log. This is the buyer |
-| Controller | The question, and the rule file that states when an invoice is payable |
+| Controller | The question, and the rule file that states when an invoice is payable. They submit the draft. The menu id is `controller`, and it is not an OpenFGA user |
+| Directory editor | Who may call. In the lab the menu id is `openfga`, and it is not an OpenFGA user. Users, Tuples, and Model are that screen. A customer's directory takes its place |
 | Clerk | Asks the question. In the reference data that person is Alice, in accounts payable |
-| Auditor | Reads the decision log. In the reference data that person is `auditor`, in the access group. Alice cannot read that log |
+| Auditor | Reads the decision log and publishes a rule the controller submitted. In the reference data that person is `auditor`, in the access group. Alice cannot read that log |
 | Agent | The customer's program. It holds the person's exchanged token and its own workload identity. It calls the tools. The model server is a different process and holds neither |
 | ERP | Sends the payment, after a person acts on the decision. Syndic has no payment tool |
 
@@ -67,9 +68,9 @@ The AP agent is the program allowed to call the gateway for a person in accounts
 
 ## The demo page
 
-The page on port 8787 stays in the image. It is the AP agent, for the demo. Ask, Record, and Decisions are that program calling the gateway. Policy on the same page is a window onto the Rules process: the page forwards `/policy/` to port 8789, and the process that writes the file stays separate.
+The page on port 8787 stays in the image. It is the AP agent, for the demo. Ask, Record, and Decisions are that program calling the gateway. The person menu leaves each person with their own screens: the clerk sees Ask and Record, Bob sees Ask, the controller sees the rule draft and the connector, the directory editor sees Users, Tuples, and Model, and the auditor sees Decisions, the rule publish, and the parameters the gateway is using. Policy on the same page is a window onto the Rules process: the page forwards `/policy/` to port 8789, and the process that writes the file stays separate. Vault, SPIRE, and Postgres keep their own screens.
 
-In a deployment, the customer's agent takes those calls. It carries the same two proofs the page carries: the person's assertion, and a workload token for a program OpenFGA allows as `executor`. It posts `POST /oauth/token`, then calls the tools. The model writes the sentence or fills in the invoice fields. It holds neither the exchanged token nor the workload JWT. Their agent does not publish the rule file. The Rules process stays the controller's.
+In a deployment, the customer's agent takes those calls. It carries the same two proofs the page carries: the person's assertion, and a workload token for a program OpenFGA allows as `executor`. It posts `POST /oauth/token`, then calls the tools. The model writes the sentence or fills in the invoice fields. It holds neither the exchanged token nor the workload JWT. Their agent does not publish the rule file. The Rules process stays. The controller submits the file, and the auditor publishes it.
 
 On the laptop the page runs as Unix uid 1001, so SPIRE names it `ap-agent`. Their SPIRE can attest a Kubernetes service account, or another proof they already use, and issue a workload token in their trust domain. The uid entries are how one machine produces that token. The gateway still checks the token it receives.
 
@@ -96,12 +97,12 @@ One image is the thing you ship. Ask, Record, and Decisions share the token exch
 
 ## What the customer runs
 
-Two processes. The gateway is the door an agent calls. The policy process is how a controller publishes the rule that door runs. The rule screen belongs in the product. It does not belong inside the gateway process. The policy process writes files and talks to OpenFGA. In the lab it runs as root, SPIRE does not name it, and it never holds a database role. The gateway is the workload that can mint one. Keeping the editor off that workload is the point of the split.
+Two processes. The gateway is the door an agent calls. The policy process is where a controller submits the rule that door runs, and where an auditor publishes it. The rule screen belongs in the product. It does not belong inside the gateway process. The policy process writes files and talks to OpenFGA. In the lab it runs as root, SPIRE does not name it, and it never holds a database role. The gateway is the workload that can mint one. Keeping the editor off that workload is the point of the split.
 
 | Piece | Where it lives | What a customer keeps |
 |-------|----------------|------------------------|
 | Gateway | `python -m gateway` | The call. Person and program, the published rule, one ledger read, the role revoked before the answer, the audit line |
-| Rules tab | `python -m gateway publish` | The controller's publish. Draft, review, fixtures, hit policy, decision table, version, reload. A failed publish leaves the previous rule running |
+| Rules tab | `python -m gateway publish` | Draft, review, fixtures, hit policy, decision table, version, reload. The controller submits. The auditor publishes. A failed publish leaves the previous rule running |
 
 The same image also carries the demo and the lab. The demo page stays so the questions can be shown. The rows below are what a customer's own services take over. [Open source and commercial](#open-source-and-commercial) is that boundary as a license split.
 
@@ -135,7 +136,7 @@ Inside the image:
 | `/opt/app/corpus/payroll/staff-pay.md` | The payroll memo. It is on disk so a closed corpus is visible. A question does not open it |
 | `/usr/local/bin/spire-agent` | The client the process uses to fetch its own workload JWT |
 
-Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The customer already runs those, or the lab compose file starts reference copies so the reference questions can be shown on one machine. The variables the gateway reads are listed in `conf/gateway.env.example`. What the caller sends, and what comes back, is in [Plain English](./PLAIN_ENGLISH.md).
+Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The customer already runs those, or the lab compose file starts reference copies so the reference questions can be shown on one machine. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files with the customer's addresses left blank. What the caller sends, and what comes back, is in [Plain English](./PLAIN_ENGLISH.md).
 
 ## Open source and commercial
 
@@ -362,7 +363,7 @@ The group string on the person's assertion has to be present. OpenFGA then looks
 
 ### The Rules tab
 
-The controller drafts a rule and submits it. The access reader publishes that submitted draft. Publish reads the submitted copy. A draft that was only saved is refused. Send back returns it to a draft and leaves the published file as it was.
+The controller drafts a rule and submits it. The auditor publishes that submitted draft. Publish reads the submitted copy. A draft that was only saved is refused. Send back returns it to a draft and leaves the published file as it was.
 
 A published rule is `rules/<id>.yaml`. The fixtures run again before the file is kept. The version has to increase when the clause, the hit policy, the conditions, the decision table, the tool, the record, the corpus, the question, or the word lists change, because the audit line stores the rule id and the version together. When the fixtures pass, the gateway and the ask screen both reload the directory. A failure puts the previous file back. The process does not exit. The next question keeps using the previous rules. A new tool name loads with the rule and stays uncallable until the tuples name it. A publish also keeps the previous bytes and the new bytes under `history/` with a UTC timestamp. The image build copies `rules/<id>.yaml`, not `history/`. Drafts live in `policy/drafts/` and are not what a question reads.
 
@@ -412,7 +413,7 @@ The gateway process reads these variables. The lab compose file sets them. A cus
 
 The lab is one laptop running the reference questions. [Demo](./DEMO.md) is how to start it. The product sections above are the door. This section is what the laptop substitutes for the customer's own services.
 
-The person menu on port 8789 chooses controller or access reader. It is not an OpenFGA user and it is not a password. The access reader adds a person, edits the tuples, and saves a model proposal. Publish of a person or a tuple list reads the submitted copy, the same way a rule publish does.
+The person menu on port 8789 chooses the controller, the directory editor, or the auditor. It is not a password. The controller and the directory editor have no row in `policy/users.yaml`. The directory editor adds a person, edits the tuples, and saves a model proposal. Publish of a person or a tuple list reads the submitted copy, the same way a rule publish does.
 
 A published person is a row in `policy/users.yaml`, an id and a group, and a `member` tuple in the current store. The other tuples stay. The ask screen lists the file after it reloads. A browser tab lists the new person after a refresh. The record screen still records as Alice. Decisions still exchanges as the auditor. A group with no tool stops at the door, the way engineering does.
 
@@ -440,7 +441,7 @@ SPIRE 1.15.3, Vault 1.17.6, Postgres 16, OpenFGA 1.8.13, Python 3.12. The image 
 
 ## Replacing the lab
 
-A customer keeps the two product commands: the gateway, and the policy process for the Rules tab. Each row in the lab table is a service they already run, or a program they write. The gateway keeps the same calls. The variables in Configuration name those services. `python -m gateway check --config` names the same services for the operator check; the file and the lab list it still runs are in [Check](./CHECK.md). Some replacements are those variables. A ledger whose tables differ, and a check of their identity provider's own signature, are changes in the gateway. A login on the policy process is a change there. This section says which is which.
+A customer keeps the two product commands: the gateway, and the policy process for the Rules tab. Each row in the lab table is a service they already run, or a program they write. The gateway keeps the same calls. `conf/real/` is where those services are named. `conf/demo/` is the laptop those names replace. The variables in Configuration are the same list. `python -m gateway check --config` names the same services for the operator check; the file and the lab list it still runs are in [Check](./CHECK.md). Some replacements are those variables. A ledger whose tables differ, and a check of their identity provider's own signature, are changes in the gateway. A login on the policy process is a change there. This section says which is which.
 
 **Their agent takes the demo page's calls.** The page stays in the image so the questions can be shown. Their program obtains a workload JWT and a person assertion, then calls `POST /oauth/token` with audience `syndic`. It calls the tools with the exchanged token and the same workload JWT. It calls their model with the question and the tool results. The exchanged token and the workload JWT stay in the agent. `policy/users.yaml` is the demo page's menu, so their agent does not read it. Their auditor's program calls `list_decisions`. The Decisions tab is the lab's copy of that call. Their SPIRE does not have to use uid 1001. The next paragraph is that proof.
 
@@ -456,7 +457,7 @@ A customer keeps the two product commands: the gateway, and the policy process f
 
 **Their identity provider replaces the shared HMAC in two steps.** The gateway checks the person's assertion as HMAC-SHA256 with `IDP_JWT_SECRET`. The claims it requires are `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. It does not fetch an issuer's keys. The image as it is supports the first step: their login, inside their agent or a broker they run, produces that assertion, and the gateway still checks the HMAC. The second step is a verifier in the gateway that checks their issuer, and then the shared secret goes away. That verifier is not in this image. OpenFGA still decides the tool from the person id and the agent. The group string has to be on the assertion. Membership in the store is what allows the call.
 
-**Their login replaces the person menu.** The menu on port 8789 chooses controller or access reader, and it creates no password. Their identity provider, in front of the policy process, is that choice. A controller may draft and submit. An access reader may publish. The Rules tab, the fixtures, the version, and the reload stay. The Users, Tuples, and Model tabs leave once the directory and the model pipeline are theirs. That login is not in this image. Until it is, the menu is how the lab chooses the editor.
+**Their login replaces the person menu.** The menu on port 8787 chooses the clerk, Bob, the controller, the directory editor, or the auditor, and it creates no password. Their identity provider, in front of the policy process, is that choice. A controller may draft and submit. An auditor may publish a submitted rule and may read the decision log. A directory editor may publish users, tuples, and a model proposal. The Rules tab, the fixtures, the version, and the reload stay. The Users, Tuples, and Model tabs leave once the directory and the model pipeline are theirs. That login is not in this image. Until it is, the menu is how the lab chooses the editor, and each person sees only their own screens.
 
 **Their model replaces Ollama.** The gateway never calls a model. Their agent asks the model for the `where` list, sends that list to the tool, and asks the model for the sentence after `payable` is set. On a record, the model sees the sentence and the `record_invoice` tool, and it still does not see the token or the workload JWT. It does not write the insert.
 

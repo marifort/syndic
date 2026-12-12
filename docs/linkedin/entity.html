@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-entity.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/entity.png</p>
+  <figure class="cover">
+    <img src="../headers/header-entity.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This is the sixth follow, and it comes last. The rule article says a new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. This article is who does each of those on the laptop, and which of those files you keep when the laptop&#x27;s scripts are gone.</p>
+<p>Four duties stay apart. The operator applies the table and the Vault role. The directory editor publishes who may call. The controller submits the rule. The auditor publishes that submitted copy. Accounts payable then asks and records. The form never grants a database login. SPIRE, Postgres, and Vault stay off the person menu.</p>
+<p>In the lab, that split is enforced by the person menu and by a role check in the Rules process. It is not a login. The menu is not a password, and the process trusts the person named in the request. A deployment puts a real login in front of that process, so the role comes from the caller&#x27;s identity and not from the request.</p>
+<figure class="diagram"><p class="marker">Insert image: entity.png</p><img src="figures/entity.png" alt="The operator applies the table and the Vault role. The directory editor publishes who may call. The controller submits the rule. The auditor publishes it. Accounts payable asks and records."></figure>
+<p>On the laptop, ./scripts/add_model.sh is the operator. It writes the migration, the Vault role, and connectors/&lt;name&gt;.yaml, applies the table, registers the role, and restarts the gateway and the demo page when they are already up. It prints the tuple lines and stops. The directory editor, menu id openfga, publishes those lines on Users, Tuples, and Model. The controller submits the rule on Rules. The auditor publishes it. ./scripts/build_form.sh rebuilds the connector form when ui/src/form.jsx changes. A new connector file does not need that build.</p>
+<p>./scripts/add_entity.sh is the same work with the clicks filled in, so a demo row can be asked immediately. The five words are the connector name, the noun on the screen, the table, the sample name, and the place the headline uses. One vehicle is ./scripts/add_entity.sh vehicle Vehicle vehicles van &quot;in the fleet&quot;. ./scripts/demo/add_all.sh runs vehicle, then warehouse, then contract. Each call writes a table with id and name, a connector, four tuples, and rules/ap.&lt;name&gt;.yaml at version 1. The condition is name present. The script appends the tuple lines to policy/tuples.yaml, then writes the rule file. When the policy screen is up, and policy/drafts/tuples.json is not open, it then submits the tuple file as openfga and publishes it. The gateway reloads the rule last, so Ask can use it without the two screen clicks. A rule a person edits still goes through the controller and the auditor. A fixture that fails deletes rules/ap.&lt;name&gt;.yaml and leaves the table and the connector. The script stops if connectors/&lt;name&gt;.yaml already exists. It does not record a row.</p>
+<p>The sentences, after ./scripts/bootstrap.sh, are on http://127.0.0.1:8787 as alice · accounts payable. Record: &quot;Record a Vehicle named van.&quot; Ask, on ap.vehicle: &quot;Is there a vehicle named van?&quot; Warehouse and contract use the same shape. The hand path for one of them, including the screen clicks the script skips, is <a href="https://github.com/marifort/syndic/blob/main/docs/NEW_MODEL.md#vehicle-step-by-step">Vehicle, step by step</a>.</p>
+<p>The files a question reads are the same on the laptop and on the services you already run.</p>
+<ul><li><strong>Rules</strong> live in rules/. The gateway loads that directory at RULES_DIR. A draft under policy/drafts/ is not what a question reads.</li><li><strong>Connectors</strong> live in connectors/. The gateway mounts that directory at CONNECTORS_DIR. The connector holds the SELECT, the Vault role, and the insert when there is one.</li><li><strong>Who may call</strong> lives in model/authorization-model.json and policy/tuples.yaml. Install loads both into OpenFGA. The reference checks still have to pass: Alice can ask and cannot read the decision log, Bob cannot enter, the auditor can read the log and cannot match an invoice.</li><li><strong>Where the gateway looks</strong> lives in conf/gateway.env.example. conf/demo/ fills that list for the laptop. conf/real/ is the same list with your addresses left blank. The database password is in neither file. Vault mints it.</li></ul>
+<p>What you do not keep is the script. Apply the migration in the change process you already use, and register the Vault role there. Point conf/real/gateway.env at the Postgres, Vault, OpenFGA, and SPIRE you already run. Their directory writes the tuples, which is the control plane the Users, Tuples, and Model tabs stand in for. A real login in front of the Rules process replaces the person menu: the controller may submit, the auditor may publish and may read the decision log, and the directory editor&#x27;s tabs leave once that directory is theirs. Their agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, on its own, and it still cannot borrow a database password. That split is One image.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

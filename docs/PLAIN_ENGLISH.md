@@ -343,13 +343,13 @@ A customer's SPIRE can use a different proof, such as a Kubernetes service accou
 
 ## The lab screen
 
-One page, http://127.0.0.1:8787. The top menu is Ask, Record, Decisions, Policy, and Product. It stays in place while the tab changes. This page ships in the image as the demo of the AP agent. A customer's agent takes its calls: the person's assertion, a workload token, `POST /oauth/token`, then the tools. Their SPIRE can use a proof other than uid 1001. The Rules process stays. How that split sits in the product, including what stays open, is in [Product](./PRODUCT.md#the-demo-page). The policy process on port 8789 is product, in its own process, and the Rules row on the Policy tab is the configuration a controller keeps. The person menu, and the Users, Tuples, and Model rows, are the lab: a stand-in directory, and a model file that waits for the next install. The gateway does not serve any of these pages.
+One page, http://127.0.0.1:8787. The person menu chooses who is at the screen, and the top menu keeps only that person's screens. Alice sees Ask and Record. Bob sees Ask. The controller sees Policy, with Rules and Connectors. The directory editor sees Policy, with Users, Tuples, and Model. The auditor sees Decisions, Product, and Policy. On that Policy screen the rule form is read-only. This page ships in the image as the demo of the AP agent. A customer's agent takes its calls: the person's assertion, a workload token, `POST /oauth/token`, then the tools. Their SPIRE can use a proof other than uid 1001. The Rules process stays. How that split sits in the product, including what stays open, is in [Product](./PRODUCT.md#the-demo-page). The policy process on port 8789 is product, in its own process, and the Rules row on the Policy tab is the configuration a controller keeps. The person menu, and the Users, Tuples, and Model rows, are the lab: a stand-in directory, and a model file that waits for the next install. The gateway does not serve any of these pages.
 
 Ask shows Rule, User, and Role. The question field and the buttons post the selected rule with the person. The sheet shows the question, the headline, `payable`, the facts for that connector, the clause, the explanation, and the hop list. Earlier answers stay on the page. Authorization and the ledger sentence are on the Decisions record. They are not repeated as facts on the ask sheet. The hops are on both.
 
 Record is a tab on the same page, port 8787. It is the lab view of `record_invoice`. The insert is the gateway's. It has no Rule control, because recording an invoice is one tool. It always records as Alice. A person added on the policy screen can ask. The Record tab does not offer them the form.
 
-Policy is a tab on the same page. The lab screen forwards `/policy/` to the publish process on port 8789. That process is the same image with the command `publish`. The Rules tab is how a controller publishes the file the gateway evaluates. The process stays separate from the gateway and from the lab screen: it runs as root, it is not in the SPIRE pid namespace, so SPIRE does not name it, and it does not fetch a workload JWT, read the ledger, or hold a database password. It writes files and it talks to OpenFGA and to the reload endpoints.
+Policy is a tab on the same page. The lab screen forwards `/policy/` to the publish process on port 8789. That process is the same image with the command `publish`. The Rules tab is where a controller submits the file the gateway evaluates. The auditor publishes that submitted copy. The process stays separate from the gateway and from the lab screen: it runs as root, it is not in the SPIRE pid namespace, so SPIRE does not name it, and it does not fetch a workload JWT, read the ledger, or hold a database password. It writes files and it talks to OpenFGA and to the reload endpoints.
 
 The lab compose file starts the image three times: `gateway` as uid 1003, `demo` as uid 1001, and `publish` as root. SPIRE names the first two. Postgres is a different image. It is the ledger database `payables`, with `vendors`, `purchase_orders`, `invoices`, and `receipts`. There is no SQL console in the screens. Port 5432 stays inside the compose network. `docker compose exec` into `psql` is how a person reads the rows. A console attached to the Postgres container from Docker Desktop reads that same database and is not a Syndic process.
 
@@ -357,7 +357,7 @@ The User menu and the Role menu come from `policy/users.yaml`. The page asks `GE
 
 The Product tab lists each published rule: id, version, tool, record, corpus, hit policy, clause, conditions or decision-table rows, the answer words, the decline words, and the fixtures. Under that it lists the parameters the gateway is using. Secret values are reported as set or missing. The value is not shown.
 
-Decisions is the access reader. Opening the tab exchanges a token for `auditor`, group `access`, and calls `list_decisions`. OpenFGA allows that person on `tool:decision-log` and refuses Alice. The rows on the tab are the questions this screen has recorded, newest first, including Bob's refusal. The gateway's own audit file is what `list_decisions` is allowed to read. The tab shows the screen's record of each question.
+Decisions is the auditor. Opening the tab exchanges a token for `auditor`, group `access`, and calls `list_decisions`. OpenFGA allows that person on `tool:decision-log` and refuses Alice. The rows on the tab are the questions this screen has recorded, newest first, including Bob's refusal. The gateway's own audit file is what `list_decisions` is allowed to read. The tab shows the screen's record of each question.
 
 ```mermaid
 sequenceDiagram
@@ -400,16 +400,19 @@ The group string on the assertion has to be present. OpenFGA, looking up `user:a
 
 ## Changing a rule, a person, or who may call
 
-A rule is the product path. A person, the tuple list, and the model file are the lab editors. Open http://127.0.0.1:8787 and choose Policy. The person menu on that tab is how the lab chooses the editor. It is not an OpenFGA user and it is not a password.
+A rule is the product path. A person, the tuple list, and the model file are the lab editors. Open http://127.0.0.1:8787 and choose the person. The menu is how the lab chooses the editor. It is not an OpenFGA user and it is not a password. Each person keeps the screens that belong to them.
 
-| Menu | Who this is | What they can change |
-|------|-------------|----------------------|
-| controller · control | The controller | A rule. Save draft, or submit it for review. The form is editable |
-| auditor · access | The access reader | Publish a submitted rule. Add a person. Edit tuples. Save a model proposal. The rule form is read-only |
+| Menu | Who this is | What stays on the page |
+|------|-------------|------------------------|
+| alice · accounts payable | The clerk | Ask and Record. Choosing Alice sets User and Role to her |
+| bob · engineering | A caller the door refuses | Ask. Choosing Bob sets User and Role to him |
+| controller · rules | The controller | Policy. Rules and Connectors. Save draft, or submit a rule for review. The form is editable |
+| openfga · directory | The directory editor | Policy. Users, Tuples, and Model. Submit and publish that list. There is no row for this id in `policy/users.yaml` |
+| auditor · decisions | The auditor | Decisions, Product, and Policy. Publish a submitted rule, or send it back. The rule form is read-only |
 
-The controller cannot publish. The access reader cannot save a rule draft. The server answers 400 if the other person posts the call anyway. On the Users, Tuples, and Model tabs the access reader both submits and publishes. Publish reads the submitted copy, not whatever is on the form at that moment, so Submit for review has to come first. A list that was only saved comes back as "Submit … for review before publishing."
+The controller cannot publish. The auditor cannot save a rule draft, and cannot edit users, tuples, or the model. The directory editor cannot save or publish a rule. The server answers 400 if the other person posts the call anyway. On the Users, Tuples, and Model tabs the directory editor both submits and publishes. The assertions are the check on that publish. Publish reads the submitted copy, not whatever is on the form at that moment, so Submit for review has to come first. A list that was only saved comes back as "Submit … for review before publishing."
 
-Send back sets that draft to `draft` again. The published file and the live store stay as they were. The controller can edit the rule again. The access reader can edit the user list or the tuple list again.
+Send back sets that draft to `draft` again. The published file and the live store stay as they were. The controller can edit the rule again. The directory editor can edit the user list or the tuple list again.
 
 A draft is a JSON file under `policy/drafts/`. Git ignores that directory. Nothing in it is asked on the next question.
 
@@ -473,6 +476,20 @@ Both processes keep the rules in memory. The gateway copy is what evaluates `pay
 
 A fixture that disagrees, a missing payroll canary, or the canary string inside a clause or a decline refuses the publish. The previous YAML stays. The running gateway keeps evaluating the previous rules. The draft stays, so it can be sent back or fixed and submitted again.
 
+### When a condition or a fixture is refused
+
+Submit for review prints the failure in red and leaves the draft where it is. `rules/<id>.yaml` stays. Ask keeps evaluating that published file. The same sentences are `refuse:` from `python -m gateway check`.
+
+`<id>.yaml has a condition the evaluator does not know` means a condition is not one the evaluator can run. The operator is `eq`, `present`, `lte`, `gte`, `in`, or `expr`. The field is a field of the connector. The reason box is filled in. An `in` row with a value and an empty reason is this line. The reason is the text Ask shows when that condition fails. Fill it in and submit again.
+
+`<id>.yaml fixture <name> failed:` is followed by the decision the evaluator just computed for that fixture's row: `payable` and `reasons`. The checkbox and the reason box are what the fixture expects. Set them to that decision. Hit policy `all` adds every failing condition's reason, in the order the conditions are listed. A row that fails two conditions has two reasons. The reason box is those reasons separated by commas, in that order. `product has no name, product is not tank1` is two reasons. One of them left out fails the fixture.
+
+Submit stops at the first fixture that disagrees. Fix that row and submit again. The next line names the next row.
+
+Removing a condition changes the decision. A row whose name is present becomes payable, with an empty reason list. The fixture that still expects the removed reason fails, and the red line names that fixture. Check `payable`, clear its reason, and take the removed reason off every other fixture that listed it. A fixture whose row still passes can stay.
+
+A draft marked "in review" is `policy/drafts/rules/<id>.json` with status `pending_review`. Ask still answers from `rules/<id>.yaml`. Switch the person to the auditor and press Publish. The status line names the version and says the running gateway is using it. The connector builds the `SELECT` from the question, so a question that contains `pallet` can still return a row named `pallet123`. An `in` condition runs on each row that comes back and sets `payable` for that row.
+
 A new tool name is on the gateway after a successful publish. It is not callable until the tuples name it. OpenFGA still decides the person and the program. The rule does not grant that.
 
 ### A person
@@ -496,7 +513,7 @@ A group that has no `allowed_group` on `tool:console` is a person the menu can o
 
 The reference checks still have to come back the same way. Publish runs them on a throwaway store named `syndic-review`, then deletes that store. Alice has to remain able to ask and unable to read the decision log. Bob has to remain unable to enter. The auditor has to remain able to enter and to read the log, and unable to match an invoice. The AP agent has to remain the executor. The notes bot has to remain refused. A list that flips one of those results is refused. The live store, `policy/tuples.yaml`, and `policy/users.yaml` stay as they were. Adding a person who is not one of those three does not flip them.
 
-The controller sees the user list and cannot edit it. The server answer is "The access reader adds a user."
+The controller and the auditor do not have the Users tab. A post from either person is refused. The server answer is "The directory editor adds a user."
 
 ### Who may call
 
@@ -630,7 +647,7 @@ The gateway serves `POST /rules/reload` the same way. It reads `RULES_DIR`, refu
 
 The policy process is port 8789. The lab menu does not send the browser there. It forwards `/policy/` on port 8787 to that process. `GET /health` returns `status` ok. `GET /api/state` returns the lab login, the connectors and their fields, the condition ops, the hit policies, the relations, the published rules, the rule drafts, the tuples, any tuple draft, a drift warning when the store and `policy/tuples.yaml` differ, the user file, any user draft, the assertion lines, and the model. The model object has the running model id, the error if that id could not be read, the file `model/authorization-model.json`, and the proposal if `model/proposed.json` exists. From the menu, those calls are `/policy/api/state` and `/policy/api/rules/save`.
 
-Every change is a POST. The JSON has `person`, either `controller` or `auditor`. A rule save or submit also has `rule`. A rule reject or publish has `id`. A user save or submit has `users`, a list of `id` and `group`. A tuple save or submit has `tuples`, a list of `user`, `relation`, and `object`. A model save has `model`, the authorization model as JSON. Check and Use on next start send only `person`.
+Every change is a POST. The JSON has `person`, one of `controller`, `openfga`, or `auditor`. A rule save or submit also has `rule`. A rule reject or publish has `id`. A user save or submit has `users`, a list of `id` and `group`. A tuple save or submit has `tuples`, a list of `user`, `relation`, and `object`. A model save has `model`, the authorization model as JSON. Check and Use on next start send only `person`.
 
 | Call | Who | What it writes | What stays unchanged |
 |------|-----|----------------|----------------------|
@@ -638,23 +655,29 @@ Every change is a POST. The JSON has `person`, either `controller` or `auditor`.
 | `POST /api/rules/submit` | controller | The same file, status `pending_review`, after the fixtures pass | `rules/`, both running processes |
 | `POST /api/rules/reject` | auditor | That draft's status back to `draft` | The published YAML |
 | `POST /api/rules/publish` | auditor | `rules/<id>.yaml`, then both reloads. The draft is removed | The previous YAML, if the gateway reload fails |
-| `POST /api/users/save` | auditor | `policy/drafts/users.json`, status `draft` | The store, both files, the ask screen |
-| `POST /api/users/submit` | auditor | The same file, status `pending_review` | The store, both files, the ask screen |
-| `POST /api/users/reject` | auditor | That draft's status back to `draft` | The store and both files |
-| `POST /api/users/publish` | auditor | The member tuples, `policy/tuples.yaml`, `policy/users.yaml`, the live store, then the ask-screen reload. The draft is removed | All of those, if an assertion fails |
-| `POST /api/tuples/save` | auditor | `policy/drafts/tuples.json`, status `draft` | The live store |
-| `POST /api/tuples/submit` | auditor | The same file, status `pending_review` | The live store |
-| `POST /api/tuples/reject` | auditor | That draft's status back to `draft` | The live store |
-| `POST /api/tuples/publish` | auditor | The live store, `policy/tuples.yaml`, `policy/users.yaml` from the member rows, then the ask-screen reload. The draft is removed | All of those, if an assertion fails |
-| `POST /api/model/save` | auditor | `model/proposed.json` | The running model id |
-| `POST /api/model/check` | auditor | Nothing. The checks run on `syndic-review`, which is deleted | The running model id |
-| `POST /api/model/stage` | auditor | `model/authorization-model.json`, after the checks pass | The running model id and `.state/fga.env` |
+| `POST /api/users/save` | openfga | `policy/drafts/users.json`, status `draft` | The store, both files, the ask screen |
+| `POST /api/users/submit` | openfga | The same file, status `pending_review` | The store, both files, the ask screen |
+| `POST /api/users/reject` | openfga | That draft's status back to `draft` | The store and both files |
+| `POST /api/users/publish` | openfga | The member tuples, `policy/tuples.yaml`, `policy/users.yaml`, the live store, then the ask-screen reload. The draft is removed | All of those, if an assertion fails |
+| `POST /api/tuples/save` | openfga | `policy/drafts/tuples.json`, status `draft` | The live store |
+| `POST /api/tuples/submit` | openfga | The same file, status `pending_review` | The live store |
+| `POST /api/tuples/reject` | openfga | That draft's status back to `draft` | The live store |
+| `POST /api/tuples/publish` | openfga | The live store, `policy/tuples.yaml`, `policy/users.yaml` from the member rows, then the ask-screen reload. The draft is removed | All of those, if an assertion fails |
+| `POST /api/model/save` | openfga | `model/proposed.json` | The running model id |
+| `POST /api/model/check` | openfga | Nothing. The checks run on `syndic-review`, which is deleted | The running model id |
+| `POST /api/model/stage` | openfga | `model/authorization-model.json`, after the checks pass | The running model id and `.state/fga.env` |
 
 A wrong person, a missing draft, or a check that failed is HTTP 400 with `error`. The status text on the page is the `status` field of a 200.
 
 ## Configuration
 
-The gateway reads these variables. Five of them have no default. The process cannot answer if they are empty: `VAULT_ADDR`, `FGA_STORE_ID`, `FGA_MODEL_ID`, `IDP_JWT_SECRET`, and `OBO_JWT_SECRET`. `conf/gateway.env.example` lists the names. The lab compose file sets them.
+The gateway reads these variables. Five of them have no default. The process cannot answer if they are empty: `VAULT_ADDR`, `FGA_STORE_ID`, `FGA_MODEL_ID`, `IDP_JWT_SECRET`, and `OBO_JWT_SECRET`. `conf/gateway.env.example` lists the names.
+
+Two directories fill that list in.
+
+`conf/demo/` is the laptop. Compose loads `gateway.env` for the gateway, `web.env` for the demo page, and `publish.env` for the policy process. `.state/fga.env` still supplies `FGA_STORE_ID` and `FGA_MODEL_ID` after install, and it overrides the demo file. The HMAC keys in the demo files exist only for this laptop. `conf/demo/check.yaml` is the operator check with those same container addresses written out.
+
+`conf/real/` is the same files with your addresses left blank. Fill `gateway.env` and pass it to the gateway process. Fill `publish.env` for the Rules process. Fill `web.env` only while the demo page is still showing the questions. When your agent takes those calls, that process stays off. `conf/real/check.yaml` uses `tuples: store`, because your directory writes OpenFGA. The lab allow and deny list still runs until you set `expect`. The database password is in neither directory. Vault mints it.
 
 | Variable | Plain meaning | When it is unset |
 |----------|----------------|------------------|
@@ -691,7 +714,7 @@ The policy screen reads `GATEWAY_URL` (default `http://gateway:9090`), `WEB_URL`
 
 Paying the vendor stays with the ERP. The screen records a decision. It does not send money.
 
-A new question about a connector the gateway already has is another rule on the policy screen, with its own `tool` name, `record`, and `corpus`, plus the OpenFGA tuples for the people and the program. Publishing the rule does not write those tuples. A new kind of row is a connector file in `CONNECTORS_DIR`: one `SELECT`, the identifying columns, the decision columns, an argument name, and a Vault role that can read only the tables that query uses. Startup checks that the rule's fields are fields that connector returns. The caller still cannot send SQL. The Rules tab does not add a connector. The Vault grant for the new role is still made in Vault.
+A new question about a connector the gateway already has is another rule on the policy screen, with its own `tool` name, `record`, and `corpus`, plus the OpenFGA tuples for the people and the program. Publishing the rule does not write those tuples. A new kind of row is a connector file in `CONNECTORS_DIR`: one `SELECT`, the identifying columns, the decision columns, an argument name, and a Vault role that can read only the tables that query uses. Startup checks that the rule's fields are fields that connector returns. The caller still cannot send SQL. The Rules tab does not add a connector. The Vault grant for the new role is still made in Vault. On the laptop, `./scripts/demo/add_all.sh` makes that grant, writes the tuples, and writes a name-present rule for a vehicle, a warehouse, and a contract. The account is in [Demo entities](./NEW_MODEL.md#demo-entities).
 
 The clause is chosen by the words on the rule, not by an embedding index. `payable` is yes or no. There is no escalate.
 

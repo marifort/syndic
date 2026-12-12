@@ -1,0 +1,10 @@
+flowchart TD
+  front["The agent brings<br/>the person<br/>and its SPIFFE JWT"]
+  token["OpenFGA allows<br/>both. Syndic issues<br/>a two-minute<br/>token"]
+  clause["search_policy<br/>returns the clause,<br/>or the decline"]
+  where["The model returns<br/>a where list"]
+  read["Vault role,<br/>Postgres read,<br/>role revoked"]
+  flag["The rule sets<br/>payable once<br/>per row"]
+  line["One audit line:<br/>who, program, rule,<br/>flag, revoked"]
+  words["The model writes<br/>one sentence<br/>per headline"]
+  front --> token --> clause --> where --> read --> flag --> line --> words

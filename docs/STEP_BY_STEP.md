@@ -1,8 +1,12 @@
 # What a run prints
 
+Adding a vehicle, a warehouse, and a contract is [Demo entities](./NEW_MODEL.md#demo-entities). `./scripts/demo/add_all.sh` runs that. [Vehicle, step by step](./NEW_MODEL.md#vehicle-step-by-step) is the vehicle by hand. This page is what a question prints after that row exists.
+
 This is one pass against the running stack. The questions name a vendor, a description, or a quantity. They do not name the invoice id. The model writes the filter, the gateway runs the connector's `SELECT`, and the headline comes from the rule. Staff compensation stays on `ap.pay`. Bob is refused before a filter is named. The gateway lines are `docker compose logs gateway`. The JSON is the body of `POST /api/ask`. That body includes `rule`. A missing rule is HTTP 400 and never reaches the gateway. `gateway/web.py` sends the MCP calls. The headline is the rule's template filled from `payable`.
 
-The page starts after the stack is up. The image build, the SPIRE join, Vault, OpenFGA, and Postgres are `./scripts/bootstrap.sh`, and that script's steps are in [Demo](./DEMO.md). Ollama is already the Mac app, with `qwen2.5:7b` loaded. Those steps print nothing in the lines below. The rule version in these lines is the published version. A later publish that passes its fixtures reloads the gateway, and the next match prints that new version. A publish that fails leaves these lines as they are.
+The page starts after the stack is up. The image build, the SPIRE join, Vault, OpenFGA, and Postgres are `./scripts/bootstrap.sh`, and that script's steps are in [Demo](./DEMO.md). Ollama is already the Mac app, with `qwen2.5:7b` loaded. Those steps print nothing in the lines below. The rule version in these lines is the published version. A later publish that passes its fixtures reloads the gateway, and the next match prints that new version. A publish that fails leaves these lines as they are. A draft that is only submitted leaves them as they are too. Ask reads `rules/<id>.yaml`, and Submit for review writes `policy/drafts/rules/<id>.json`.
+
+The person menu chooses who is at the screen before any of these calls. Choosing Alice sets User to alice and Role to accounts payable. Choosing Bob sets User to bob and Role to engineering. The lines below for a payable invoice are Alice's. Bob's refusal is its own section. Record posts as Alice.
 
 The screen process does not print a SPIFFE line of its own. SPIRE names it because the compose service runs as uid 1001. The gateway log is where the actor shows up.
 
@@ -150,7 +154,7 @@ The JSON `decisions` array is the screen's record, newest first. Bob's refusal i
 
 ## Record a product
 
-The files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step). The Record menu is Product. The sentence is `record a product named iPhone`. The body is `POST /api/record` with `record` `product`. The model returns `{"name":"iPhone","product_id":null}`. The screen calls `record_product`. The gateway assigns the next id.
+The files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step). The person is `alice · accounts payable`. The Record menu is Product. The products table is empty after bootstrap. The fixture named pallet in `rules/ap.product.yaml` is a sample the rule check uses. Bootstrap does not insert it. The first sentence, `Record a product named pallet.`, stores product 1 when the table is empty. The sentence in this section, `record a product named iPhone`, is a later row. The body is `POST /api/record` with `record` `product`. The model returns `{"name":"iPhone","product_id":null}`. The screen calls `record_product`. The gateway assigns the next id. On the run below that next id was 3, because two products were already stored.
 
 1. The web process asks Ollama for the JSON object. This call is not a gateway line. A sentence that names no product stops here. The card is "Nothing was written", "not recorded", and "Not contacted. The ledger was not opened."
 
@@ -170,7 +174,30 @@ The files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-
 
    Headline `Product 3 recorded`, `recorded` true, noun Product, tool `record_product`, name iPhone, workload `spiffe://syndic.example/workload/ap-agent`, ledger `Row written. Credential revoked before the result returned.`, and the note `The model filled in the fields. This screen called record_product.` The body has no password and no lease id.
 
-Ask with `ap.product` selected and the question `Is there a product named iPhone?` then follows the ask path. The filter is the name. The headline is `Product 3 is in the catalog` and `payable` is true. The stored spelling is the spelling the question has to use.
+## Look up a product
+
+Ask, person `alice · accounts payable`, rule `ap.product`, question `Is there a product named iPhone?` The published rule in this tree is version 4. The condition is `name` present. The opening is the same exchange as an invoice ask: Alice and the AP agent, HTTP 200.
+
+`search_policy passages=1 payroll_opened=false on behalf of alice role=accounts-payable`
+
+The word `product` selects the clause from `ap.product`. The pay rule and the receipt rule are not consulted.
+
+`match_product rows=1 payable=true rule=ap.product@4 role=accounts-payable vault=ap-product-match revoked`
+
+OpenFGA allows `tool:match_product`. Vault mints `ap-product-match`, which can `SELECT` from `products`. The model turned the question into a filter on `name`. The query on the card is that filter wrapped around the connector's `SELECT`:
+
+```text
+SELECT * FROM ( SELECT id AS product_id, name AS name FROM products ) AS row
+WHERE lower(row.name) LIKE '%iphone%' ORDER BY row.product_id LIMIT 20
+```
+
+The spelling in the pattern follows the question. `iPhone` and `iphone` are different stored names, and the comparison is on the lowercased text, so the pattern is lowercase. A stored name `pallet123` matches a question that contains `pallet`, because the pattern is `%pallet%`. The rule then runs on the row that came back. Version 4 sets `payable` true when the name is present. The headline is `Product 3 is in the catalog` for the iPhone row from the record above. The body has the name, `payable` true, the clause `A named product is in the catalog.`, and the ledger line `Row read. Credential revoked before the result returned.`
+
+A name that was never recorded has no `match_product` row. The headline is `No product matched`. `payable` is not set. The ledger is not read.
+
+A question asked while a newer draft is only "in review" still prints `rule=ap.product@4`, or whichever version is in `rules/ap.product.yaml`. The card can say `Product 1 is in the catalog` for a name that a submitted `in` condition would refuse. Publish is the step that changes the version on this line. After an `in` list of `tank1` is published, the same `LIKE` line can still return `pallet123`, and the rule line is `payable=false` with the reason `product is not tank1`. Taking that condition off, and publishing again, returns the line to `payable=true` for any present name.
+
+Choosing Bob before Ask, on `ap.product` as on `ap.pay`, stops at the exchange. The headline is `No tool token`. The sequence names `bob · engineering`. There is no `match_product` line, and the products table is not opened.
 
 ## After the calls
 

@@ -1,0 +1,15 @@
+flowchart TD
+  idp["Identity provider<br/>signs the person:<br/>sub and groups.<br/>Audience<br/>pay-gateway"]
+  spire["SPIRE names<br/>the program.<br/>That JWT uses<br/>audience<br/>pay-gateway"]
+  syndic["Syndic asks<br/>OpenFGA<br/>about both"]
+  fga["OpenFGA: her group<br/>may use the tool,<br/>and the program<br/>may run it"]
+  token["Token for<br/>two minutes.<br/>Subject, actor,<br/>audience syndic"]
+  bob["Bob in<br/>engineering"]
+  noBob["OpenFGA<br/>refuses Bob.<br/>No token."]
+  other["A program SPIRE<br/>names, but OpenFGA<br/>never granted"]
+  noOther["OpenFGA refuses<br/>that program.<br/>No token."]
+  idp --> syndic
+  spire --> syndic
+  syndic --> fga --> token
+  bob --> noBob
+  other --> noOther

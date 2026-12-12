@@ -11,7 +11,7 @@
   var productPanel = document.getElementById("panel-product");
   var policyFrame = document.getElementById("policy-frame");
   var shell = document.querySelector(".app");
-  var who = document.getElementById("who");
+  var screenPerson = document.getElementById("screen-person");
   var status = document.getElementById("status");
   var thread = document.getElementById("thread");
   var askForm = document.getElementById("ask-form");
@@ -21,6 +21,7 @@
   var roleSelect = document.getElementById("role");
   var askSubmit = document.getElementById("ask-submit");
   var roleDefaults = { alice: "accounts-payable", bob: "engineering" };
+  var callerFor = "";
   var prompts = document.getElementById("prompts");
   var log = document.getElementById("log");
   var logStatus = document.getElementById("log-status");
@@ -69,9 +70,9 @@
       });
       if (!ids.length) return;
       roleDefaults = defaults;
-      fillSelect(userSelect, ids, userSelect.value);
+      fillSelect(userSelect, ids, screenPerson.value === "bob" ? "bob" : userSelect.value);
       fillSelect(roleSelect, result.body.roles || [], roleDefaults[userSelect.value] || roleSelect.value, roleLabel);
-      refreshWho();
+      applyPerson();
     }).catch(function () {});
   }
 
@@ -83,25 +84,32 @@
     return roleSelect.value || roleDefaults[selectedUser()];
   }
 
-  function refreshWho() {
-    if (recordTab.getAttribute("aria-selected") === "true") {
-      who.textContent = "alice · accounts payable";
-      return;
-    }
-    if (logTab.getAttribute("aria-selected") === "true") {
-      who.textContent = "Access";
-      return;
-    }
-    if (policyTab.getAttribute("aria-selected") === "true") {
-      who.hidden = true;
-      return;
-    }
-    who.hidden = false;
-    if (productTab.getAttribute("aria-selected") === "true") {
-      who.textContent = "Published rule";
-      return;
-    }
-    who.textContent = selectedUser() + " · " + roleLabel(selectedRole());
+  function allowedScreens() {
+    if (screenPerson.value === "bob") return ["ask"];
+    if (screenPerson.value === "auditor") return ["log", "policy", "product"];
+    if (screenPerson.value === "controller" || screenPerson.value === "openfga") return ["policy"];
+    return ["ask", "record"];
+  }
+
+  function applyPerson() {
+    var allowed = allowedScreens();
+    var buttons = { ask: askTab, record: recordTab, log: logTab, policy: policyTab, product: productTab };
+    Object.keys(buttons).forEach(function (name) {
+      buttons[name].hidden = allowed.indexOf(name) === -1;
+    });
+    var clerk = screenPerson.value === "alice";
+    userSelect.closest(".field").hidden = !clerk;
+    roleSelect.closest(".field").hidden = !clerk;
+    syncCaller();
+  }
+
+  function syncCaller() {
+    var person = screenPerson.value;
+    if (person !== "alice" && person !== "bob") return;
+    if (callerFor === person) return;
+    callerFor = person;
+    userSelect.value = person;
+    roleSelect.value = roleDefaults[person] || roleSelect.value;
   }
 
   function hopState(decision) {
@@ -795,7 +803,18 @@
     });
   }
 
+  function currentTab() {
+    if (recordTab.getAttribute("aria-selected") === "true") return "record";
+    if (logTab.getAttribute("aria-selected") === "true") return "log";
+    if (policyTab.getAttribute("aria-selected") === "true") return "policy";
+    if (productTab.getAttribute("aria-selected") === "true") return "product";
+    return "ask";
+  }
+
   function showTab(name, fromHash) {
+    applyPerson();
+    var allowed = allowedScreens();
+    if (allowed.indexOf(name) === -1) name = allowed[0];
     askTab.setAttribute("aria-selected", name === "ask" ? "true" : "false");
     recordTab.setAttribute("aria-selected", name === "record" ? "true" : "false");
     logTab.setAttribute("aria-selected", name === "log" ? "true" : "false");
@@ -807,8 +826,14 @@
     policyPanel.hidden = name !== "policy";
     productPanel.hidden = name !== "product";
     shell.classList.toggle("wide", name === "policy");
-    if (name === "policy" && !policyFrame.getAttribute("src")) policyFrame.src = "/policy/?embed=1";
-    refreshWho();
+    if (name === "policy") {
+      var person = screenPerson.value;
+      if (person !== "auditor" && person !== "openfga") person = "controller";
+      if (policyFrame.dataset.person !== person) {
+        policyFrame.dataset.person = person;
+        policyFrame.src = "/policy/?embed=1&person=" + person;
+      }
+    }
     if (name === "log") showDetailLog();
     if (!fromHash && location.hash !== "#" + tabNames[name]) {
       history.replaceState(null, "", "#" + tabNames[name]);
@@ -817,9 +842,10 @@
 
   userSelect.addEventListener("change", function () {
     roleSelect.value = roleDefaults[selectedUser()] || roleSelect.value;
-    refreshWho();
   });
-  roleSelect.addEventListener("change", refreshWho);
+  screenPerson.addEventListener("change", function () {
+    showTab(currentTab());
+  });
   ruleSelect.addEventListener("change", function () {
     if (!catalog) return;
     promptButtons().forEach(function (button) { button.setAttribute("aria-pressed", "false"); });
@@ -852,12 +878,27 @@
     recordPrompts.querySelectorAll("button").forEach(function (item) { item.setAttribute("aria-pressed", "false"); });
     sendRecord(promptInput.value);
   });
+  function personForTab(name) {
+    if (name === "record") return "alice";
+    if (name === "log" || name === "product") return "auditor";
+    if (name === "policy") {
+      if (screenPerson.value === "auditor" || screenPerson.value === "openfga") return screenPerson.value;
+      return "controller";
+    }
+    if (name === "ask" && screenPerson.value === "bob") return "bob";
+    if (name === "ask") return "alice";
+    return screenPerson.value || "alice";
+  }
+
   window.addEventListener("hashchange", function () {
     var name = tabFromHash[location.hash.slice(1)];
-    if (name) showTab(name, true);
+    if (!name) return;
+    screenPerson.value = personForTab(name);
+    showTab(name, true);
   });
-  refreshWho();
   loadPeople();
   loadProduct();
-  showTab(tabFromHash[location.hash.slice(1)] || "ask", true);
+  var opening = tabFromHash[location.hash.slice(1)] || "ask";
+  screenPerson.value = personForTab(opening);
+  showTab(opening, true);
 })();

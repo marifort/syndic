@@ -1,0 +1,9 @@
+flowchart TD
+  rules["Controller submits.<br/>Auditor<br/>publishes the YAML"]
+  filter["The model returns<br/>a where list<br/>on identify columns"]
+  connector["Connector file:<br/>the SELECT,<br/>and decide columns"]
+  rows["Postgres returns<br/>the matching rows"]
+  flag["Hit policy all:<br/>every check holds,<br/>or a reason"]
+  sentence["The model writes<br/>the sentence<br/>under that flag"]
+  rules --> flag
+  filter --> connector --> rows --> flag --> sentence

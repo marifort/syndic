@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One image, and the products it refuses to swallow: SPIRE, Vault, OpenFGA, and the model</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>One image, and the products it refuses to swallow: SPIRE, Vault, OpenFGA, and the model</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-image.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/image.png</p>
+  <figure class="cover">
+    <img src="../headers/header-image.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This is the fifth follow. The main article already draws the repository, the two processes, and the services outside the image. This article is who SPIRE names inside that image, what you keep running, and what this tree does not contain.</p>
+<p>Syndic ships as one container image. In production two processes matter. The <strong>gateway</strong> answers the question. It is the only process that may log in to Vault. The <strong>Rules process</strong> publishes the YAML file. It cannot borrow a database password. The demo page stays in the image so the reference questions can be shown. Your agent takes its calls.</p>
+<figure class="diagram"><p class="marker">Insert image: image.png</p><img src="figures/image.png" alt="The image holds the gateway, the Rules process, and the demo page. You keep the identity provider, SPIRE, OpenFGA, Vault, Postgres, and the model."></figure>
+<p>In the lab compose file the gateway container runs as uid 1003, so SPIRE names it pay-gateway. The demo page runs as uid 1001, so SPIRE names it the accounts-payable agent. The Rules process runs as root, and SPIRE does not name it. Docker therefore shows three containers from the image syndic. Those uids are the lab&#x27;s choice. A deployment keeps the split: the gateway is the workload that can mint a database role, and the process that publishes the file is not that workload.</p>
+<p>Ask, Record, and Decisions on the demo page are the accounts-payable program for the lab. They share the token exchange, the MCP client, and the SPIFFE call with the code your agent calls. The person menu leaves each person with their own screens. Alice sees Ask and Record. Bob sees Ask. The controller sees the rule draft and the connector. The directory editor sees Users, Tuples, and Model. The auditor sees Decisions and the rule publish. Policy on the same page is a window onto the Rules process. The page forwards /policy/ to port 8789. The process that writes the file stays separate. In production your agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, and the controller still submits the file for the auditor to publish.</p>
+<p>Inside the image the tree is small. /opt/app/gateway is the gateway, the Rules process, the demo screens, and the OpenFGA installer. /opt/app/rules/ holds the published rules, including ap.pay.yaml, ap.receive.yaml, and, once you add it, ap.product.yaml. /opt/app/connectors/ holds the queries and the writes. /opt/app/model/authorization-model.json is the model install writes. /opt/app/web is the demo, including the connector form at web/publish/connector-form.js. /opt/app/corpus/payroll/staff-pay.md is the payroll memo, on disk so a closed corpus is visible. /usr/local/bin/spire-agent is the client a process uses to fetch its own workload JWT. The image build copies the published rules. It does not copy history/. The form is built with ./scripts/build_form.sh before that copy. The running image does not need Node.</p>
+<p>You keep the services in the right-hand group. Fill conf/real/gateway.env with the ones you already run. conf/demo/ is the laptop those names replace. The database password is not one of those names. Vault mints it for one read, which is the main article. SPIRE, OpenFGA, the assertion, and the token are the first follow. The model stays yours to call. The gateway never calls it.</p>
+<p>Three fittings are not in this tree. A verifier for your real identity provider: the image checks a shared HMAC secret. A real login on the Rules screen: the lab&#x27;s person menu chooses the clerk, the controller, the directory editor, or the auditor. The controller and the directory editor are menu ids. The auditor is also user:auditor, because Decisions is a real call. A signed audit file: the gateway appends a JSON line, and that line is the record the question article lists. The lab&#x27;s Vault, SPIRE, and OpenFGA are reference copies, including a Vault root token that exists only for the laptop.</p>
+<p>The public repository is Apache License 2.0.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

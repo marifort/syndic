@@ -1,0 +1,38 @@
+# Real check. python -m gateway check --config conf/real/check.yaml
+# Fill the addresses to match conf/real/gateway.env.
+# tuples: store reads OpenFGA and does not compare policy/tuples.yaml.
+# Leave expect out to run the lab allow and deny list. Set expect: none to skip it.
+# A path is your own list of user, relation, object, and allow.
+
+spire:
+  socket: /opt/spire/sockets/agent/api.sock
+  trust_domain: ""
+  gateway_id: ""
+  audience: ""
+
+vault:
+  addr: ""
+  login_role: pay-gateway
+  record_role: ap-invoice-record
+  record_probe: SELECT id FROM vendors LIMIT 1
+
+ledger:
+  host: ""
+  port: 5432
+  database: ""
+
+openfga:
+  url: ""
+  store_id: ""
+  model_id: ""
+  tuples: store
+
+rules:
+  closed:
+    - payroll
+  canary: /opt/app/corpus/payroll/staff-pay.md
+  tools:
+    - console
+    - search_policy
+    - record_invoice
+    - decision-log

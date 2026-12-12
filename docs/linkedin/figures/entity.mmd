@@ -1,0 +1,9 @@
+flowchart TD
+  op["Operator applies<br/>the table and<br/>the Vault role"]
+  dir["Directory editor<br/>publishes who<br/>may call"]
+  ctrl["Controller submits<br/>the rule and<br/>saves the connector"]
+  aud["Auditor publishes<br/>that submitted rule"]
+  ask["Accounts payable<br/>asks and records"]
+  op --> ask
+  dir --> ask
+  ctrl --> aud --> ask

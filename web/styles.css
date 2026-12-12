@@ -17,6 +17,7 @@
   background: var(--bg);
   color: var(--ink);
 }
+[hidden] { display: none !important; }
 body { margin: 0; background: radial-gradient(circle at top left, var(--bg-accent) 0%, var(--bg) 42%); color: var(--ink); }
 .app { padding: 16px 16px 28px; max-width: 760px; }
 .app.wide { max-width: 1100px; }
@@ -25,7 +26,15 @@ body { margin: 0; background: radial-gradient(circle at top left, var(--bg-accen
 .brand { font-weight: 560; display: flex; align-items: center; gap: 10px; }
 .mark { width: 40px; height: 40px; flex-shrink: 0; filter: drop-shadow(0 0 8px light-dark(rgba(7, 17, 29, 0.12), rgba(125, 211, 252, 0.15))); }
 .legal { margin: 28px 0 0; color: var(--muted); font-size: 13px; }
-.who { margin-left: auto; color: var(--muted); font-size: 13px; }
+.who { margin-left: auto; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.who select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
 .jump { color: var(--muted); text-decoration: none; }
 .jump:hover { text-decoration: underline; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }

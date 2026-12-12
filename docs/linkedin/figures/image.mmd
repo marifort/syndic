@@ -1,0 +1,23 @@
+flowchart TD
+  subgraph ship ["This image"]
+    gw["Gateway<br/>lab uid 1003<br/>pay-gateway"]
+    rules["Rules process<br/>publishes the file.<br/>Unnamed by SPIRE"]
+    demo["Demo page<br/>lab uid 1001<br/>ap-agent"]
+  end
+  subgraph yours ["You keep"]
+    idp["Your identity<br/>provider"]
+    spire["Your SPIRE"]
+    fga["Your OpenFGA"]
+    vault["Your Vault"]
+    pg["Your Postgres"]
+    model["Your model<br/>server"]
+  end
+  demo --> gw
+  rules --> gw
+  spire --> gw
+  spire --> demo
+  idp --> demo
+  gw --> fga
+  gw --> vault
+  gw --> pg
+  demo --> model

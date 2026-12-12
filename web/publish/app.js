@@ -47,11 +47,11 @@
   };
 
   var intros = {
-    rules: "The controller saves a draft and submits it. The access reader publishes it. The form draws the decision table and the graph from the hit policy. The gateway reloads the file when every fixture passes, and the previous rules stay in place when one fails. The published YAML is rules/<id>.yaml.",
-    connectors: "The controller edits the connector file. Save checks the file and writes connectors/<name>.yaml, then the gateway reloads it. The table and the Vault role are not created here. docs/NEW_MODEL.md is that work, and ./scripts/new_model.sh starts the files.",
-    users: "The access reader adds a person and the group they belong to, then submits that list. Publish writes the membership into the current OpenFGA store and policy/users.yaml. The ask screen lists that file after a refresh.",
-    tuples: "The access reader submits a list, then publishes it. Publish runs the assertions on a throwaway store, then writes the current OpenFGA store and policy/tuples.yaml. The next check uses the store. A restarted OpenFGA keeps the store. A new lab start loads the file.",
-    model: "The access reader saves a proposal. Check runs the assertions on a store the gateway is not using. Use on next start copies a passing proposal onto model/authorization-model.json. The running gateway keeps its current model id."
+    rules: "The controller saves a draft and submits it. The auditor publishes it. The form draws the decision table and the graph from the hit policy. The gateway reloads the file when every fixture passes, and the previous rules stay in place when one fails. The published YAML is rules/<id>.yaml.",
+    connectors: "The controller edits the connector file. Save checks the file and writes connectors/<name>.yaml, then the gateway reloads it. The table and the Vault role are not created here. ./scripts/add_model.sh does that work and stops before the tuples and the rule are published.",
+    users: "The directory editor adds a person and the group they belong to, then submits that list. Publish writes the membership into the current OpenFGA store and policy/users.yaml. The ask screen lists that file after a refresh.",
+    tuples: "The directory editor submits a list, then publishes it. Publish runs the assertions on a throwaway store, then writes the current OpenFGA store and policy/tuples.yaml. The next check uses the store. A restarted OpenFGA keeps the store. A new lab start loads the file.",
+    model: "The directory editor saves a proposal. Check runs the assertions on a store the gateway is not using. Use on next start copies a passing proposal onto model/authorization-model.json. The running gateway keeps its current model id."
   };
 
   personSelect.addEventListener("change", function () {
@@ -94,11 +94,25 @@
       option.textContent = person.label;
       personSelect.appendChild(option);
     });
+    var locked = new URLSearchParams(location.search).get("person");
+    if (locked && Array.prototype.some.call(personSelect.options, function (option) { return option.value === locked; })) {
+      personSelect.value = locked;
+      personSelect.closest(".who").hidden = true;
+    }
+  }
+
+  function allowedPolicyTabs() {
+    if (personSelect.value === "controller") return ["rules", "connectors"];
+    if (personSelect.value === "openfga") return ["users", "tuples", "model"];
+    return ["rules"];
   }
 
   function render() {
+    var allowed = allowedPolicyTabs();
+    if (allowed.indexOf(tab) === -1) tab = allowed[0];
     Object.keys(tabs).forEach(function (name) {
       var selected = name === tab;
+      tabs[name].hidden = allowed.indexOf(name) === -1;
       tabs[name].setAttribute("aria-selected", selected ? "true" : "false");
       panels[name].hidden = !selected;
     });
@@ -154,7 +168,7 @@
     var editor = el("div", { class: "sheet" });
     panel.appendChild(el("div", { class: "layout" }, [list, editor]));
     if (!connectorData) {
-      editor.appendChild(el("p", { class: "quiet", text: "Choose a connector, or start a new one. ./scripts/new_model.sh writes the table, the Vault role, and a first file." }));
+      editor.appendChild(el("p", { class: "quiet", text: "Choose a connector, or start a new one. ./scripts/add_model.sh writes the table, the Vault role, and a first file, then stops." }));
       return;
     }
     var host = el("div", { class: "connector-form" });
@@ -191,7 +205,9 @@
 
   function renderRules() {
     var list = el("div", { class: "list" });
-    list.appendChild(el("button", { type: "button", class: "add", text: "New rule", onclick: function () { openBlank(); } }));
+    if (personSelect.value === "controller") {
+      list.appendChild(el("button", { type: "button", class: "add", text: "New rule", onclick: function () { openBlank(); } }));
+    }
     catalog.rules.forEach(function (item) {
       list.appendChild(ruleButton(item.id, item.id + "  v" + item.version, "published"));
     });
@@ -371,9 +387,9 @@
     sheet.appendChild(actions);
     var note = draft
       ? (draft.status === "pending_review" ? "In review, submitted by " + draft.author + ". Publish uses this draft." : "Draft, not running.")
-      : "Published. A save stays a draft until the access reader publishes it.";
+      : "Published. A save stays a draft until the auditor publishes it.";
     sheet.appendChild(el("p", { class: "meta", text: note }));
-    if (!author) sheet.appendChild(el("p", { class: "meta", text: "This form is read-only for the access reader. Publish writes the submitted draft." }));
+    if (!author) sheet.appendChild(el("p", { class: "meta", text: "This form is read-only for the auditor. Publish writes the submitted draft." }));
     return sheet;
   }
 
@@ -689,7 +705,7 @@
   }
 
   function renderUsers() {
-    var access = personSelect.value === "auditor";
+    var directory = personSelect.value === "openfga";
     var sheet = el("div", { class: "sheet" });
     if (catalog.user_error) sheet.appendChild(el("p", { class: "warn", text: catalog.user_error }));
     sheet.appendChild(el("div", { class: "person meta" }, [
@@ -698,24 +714,24 @@
     ]));
     users.forEach(function (person, index) {
       var row = el("div", { class: "person" });
-      row.appendChild(inputControl(person.id, access, function (value) { person.id = value; }));
-      row.appendChild(inputControl(person.group, access, function (value) { person.group = value; }));
-      if (access) row.appendChild(el("button", { type: "button", text: "Remove", onclick: function () {
+      row.appendChild(inputControl(person.id, directory, function (value) { person.id = value; }));
+      row.appendChild(inputControl(person.group, directory, function (value) { person.group = value; }));
+      if (directory) row.appendChild(el("button", { type: "button", text: "Remove", onclick: function () {
         users.splice(index, 1);
         render();
       } }));
       sheet.appendChild(row);
     });
-    if (access) {
+    if (directory) {
       sheet.appendChild(el("button", { type: "button", class: "add", text: "Add user", onclick: function () {
         users.push({ id: "", group: "accounts-payable" });
         render();
       } }));
     } else {
-      sheet.appendChild(el("p", { class: "meta", text: "Users belong to the access reader." }));
+      sheet.appendChild(el("p", { class: "meta", text: "Users belong to the directory editor." }));
     }
     var actions = el("div", { class: "actions" });
-    if (access) {
+    if (directory) {
       actions.appendChild(action("Save draft", function () { post("/api/users/save", userBody()).then(refresh); }));
       actions.appendChild(action("Submit for review", function () { post("/api/users/submit", userBody()).then(refresh); }));
       actions.appendChild(action("Send back", function () { post("/api/users/reject", { person: personSelect.value }).then(refresh); }));
@@ -740,35 +756,35 @@
   }
 
   function renderTuples() {
-    var access = personSelect.value === "auditor";
+    var directory = personSelect.value === "openfga";
     var sheet = el("div", { class: "sheet" });
     if (catalog.tuple_drift) sheet.appendChild(el("p", { class: "warn", text: catalog.tuple_drift }));
     if (catalog.tuple_error) sheet.appendChild(el("p", { class: "warn", text: catalog.tuple_error }));
     tuples.forEach(function (tuple, index) {
       var row = el("div", { class: "tuple" });
-      row.appendChild(inputControl(tuple.user, access, function (value) { tuple.user = value; }));
-      row.appendChild(selectControl(tuple.relation, catalog.relations.map(function (item) { return item.name; }), access, function (value) { tuple.relation = value; }));
-      row.appendChild(inputControl(tuple.object, access, function (value) { tuple.object = value; }));
-      if (access) row.appendChild(el("button", { type: "button", text: "Remove", onclick: function () {
+      row.appendChild(inputControl(tuple.user, directory, function (value) { tuple.user = value; }));
+      row.appendChild(selectControl(tuple.relation, catalog.relations.map(function (item) { return item.name; }), directory, function (value) { tuple.relation = value; }));
+      row.appendChild(inputControl(tuple.object, directory, function (value) { tuple.object = value; }));
+      if (directory) row.appendChild(el("button", { type: "button", text: "Remove", onclick: function () {
         tuples.splice(index, 1);
         render();
       } }));
       sheet.appendChild(row);
     });
-    if (access) {
+    if (directory) {
       sheet.appendChild(el("button", { type: "button", class: "add", text: "Add tuple", onclick: function () {
         tuples.push({ user: "user:", relation: "member", object: "group:" });
         render();
       } }));
     }
     var actions = el("div", { class: "actions" });
-    if (access) {
+    if (directory) {
       actions.appendChild(action("Save draft", function () { post("/api/tuples/save", tupleBody()).then(refresh); }));
       actions.appendChild(action("Submit for review", function () { post("/api/tuples/submit", tupleBody()).then(refresh); }));
       actions.appendChild(action("Send back", function () { post("/api/tuples/reject", { person: personSelect.value }).then(refresh); }));
       actions.appendChild(action("Publish", function () { post("/api/tuples/publish", { person: personSelect.value }).then(refresh); }));
     } else {
-      sheet.appendChild(el("p", { class: "meta", text: "Tuples belong to the access reader." }));
+      sheet.appendChild(el("p", { class: "meta", text: "Tuples belong to the directory editor." }));
     }
     sheet.appendChild(actions);
     var draft = catalog.tuple_draft;
@@ -787,26 +803,26 @@
   }
 
   function renderModel() {
-    var access = personSelect.value === "auditor";
+    var directory = personSelect.value === "openfga";
     var sheet = el("div", { class: "sheet" });
     var running = catalog.model.running_id || "not set";
     sheet.appendChild(el("p", { class: "meta", text: "Running model id " + running + ". This screen does not change it." }));
     if (catalog.model.running_error) sheet.appendChild(el("p", { class: "warn", text: catalog.model.running_error }));
     var area = el("textarea", { class: "model", spellcheck: "false" });
     area.value = modelText;
-    area.disabled = !access;
+    area.disabled = !directory;
     area.addEventListener("input", function () {
       modelText = area.value;
       modelDirty = true;
     });
     sheet.appendChild(area);
     var actions = el("div", { class: "actions" });
-    if (access) {
+    if (directory) {
       actions.appendChild(action("Save proposal", saveModel));
       actions.appendChild(action("Check", function () { post("/api/model/check", { person: personSelect.value }).then(show); }));
       actions.appendChild(action("Use on next start", function () { post("/api/model/stage", { person: personSelect.value }).then(refresh); }));
     } else {
-      sheet.appendChild(el("p", { class: "meta", text: "The model belongs to the access reader." }));
+      sheet.appendChild(el("p", { class: "meta", text: "The model belongs to the directory editor." }));
     }
     sheet.appendChild(actions);
     sheet.appendChild(el("p", { class: "meta", text: modelDirty

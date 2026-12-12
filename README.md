@@ -14,11 +14,11 @@ Copyright 2026 Marifort. Syndic is licensed under the [Apache License, Version 2
 
 Accounts payable is two rules. `rules/ap.pay.yaml` pays an invoice. `rules/ap.receive.yaml` accepts a goods receipt. The ask screen has a Rule control, and the question is sent with that rule id. The question names a vendor, an amount, a description, or a quantity. The model turns that into a filter. The connector file holds the `SELECT`. The gateway attaches the filter, reads each matching row, and the rule sets `payable` once per row. OpenFGA decides who may call a tool and who may read a corpus. A program may exchange a token only when it has an executor tuple on `tool:console`. SPIRE names the program. Vault mints the database role for that connector's one read, and the gateway revokes it before the result returns. The caller cannot send SQL.
 
-The product, who it is for, and what ships in the image are in [Product](docs/PRODUCT.md). The questions it answers are in [Use cases](docs/USE_CASES.md). The lab call is drawn in [Plain English](docs/PLAIN_ENGLISH.md). The lines from a live ask are in [Step by step](docs/STEP_BY_STEP.md). The commands are in [Demo](docs/DEMO.md). The operator check is in [Check](docs/CHECK.md).
+The product, who it is for, and what ships in the image are in [Product](docs/PRODUCT.md). The questions it answers are in [Use cases](docs/USE_CASES.md). The lab call is drawn in [Plain English](docs/PLAIN_ENGLISH.md). Adding a new kind of row by hand is [Vehicle, step by step](docs/NEW_MODEL.md#vehicle-step-by-step). The script, and the same files on the services you already run, are [A new kind of row](docs/ARTICLES.md#entity). The lines from a live ask are in [Step by step](docs/STEP_BY_STEP.md). The commands are in [Demo](docs/DEMO.md). The operator check is in [Check](docs/CHECK.md).
 
 ## Image
 
-The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is how a controller publishes the file the gateway runs. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variables they expect are in `conf/gateway.env.example`. What stays open, and what is a commercial fitting, is in [Product](docs/PRODUCT.md#open-source-and-commercial).
+The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is where a controller submits the file and an auditor publishes it. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files for the services you already run. What stays open, and what is a commercial fitting, is in [Product](docs/PRODUCT.md#open-source-and-commercial).
 
 The lab runs that image three times. `syndic-gateway-1` is `gateway`, uid 1003, on port 9090 inside the lab and not published on the host. `syndic-publish-1` is `publish`, as root, at http://127.0.0.1:8789. `syndic-web-1` is `demo`, uid 1001, at http://127.0.0.1:8787. Ask, Record, Decisions, and Policy are tabs on that page. Policy is forwarded to the publish process. SPIRE names the process from the uid, so the lab screen is the AP agent and the gateway container is `pay-gateway`. The policy process is not named. The lab screen stays the demo of the AP agent. A customer's agent takes its calls, and the Rules process stays.
 
@@ -48,7 +48,7 @@ From this directory:
 
 Open http://127.0.0.1:8787. Ask, Record, and Decisions are tabs on that page. On Ask, choose `ap.pay` or `ap.receive`. The buttons change with the rule.
 
-Ask starts as alice. The User menu lists `policy/users.yaml`, so it can also send bob. Decisions runs as the access reader and lists what this screen has asked. A caller who is not allowed, such as bob, gets no tool token. The body has to name a rule:
+Ask starts as alice. The User menu lists `policy/users.yaml`, so it can also send bob. Decisions runs as the auditor and lists what this screen has asked. A caller who is not allowed, such as bob, gets no tool token. The body has to name a rule:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8787/api/ask \
@@ -70,7 +70,7 @@ Stop with `./scripts/down.sh`.
 | Can we accept the receipt for 10 with no purchase order? | alice | Do not accept receipt 14. The receipt has no purchase order |
 | Can we pay the Northwind packing supplies invoice for 9800? | bob | No tool token. The model is not called |
 
-The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the access reader and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
+The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the auditor and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
 
 Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can run beside ap-payables.
 
@@ -111,7 +111,7 @@ docker compose exec -T postgres psql -U payables -d payables -c \
 | Program | SPIRE. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is the notes bot |
 | Explanation | `qwen2.5:7b` through Ollama. It sees tool results. It does not see the token or the workload JWT |
 | Build and start | `scripts/bootstrap.sh`. It builds the image, joins SPIRE, applies `db/migrations` with dbmate, and runs the two setup scripts |
-| New model | `scripts/new_model.sh` writes the migration, the Vault role, and the connector. [Adding a model](docs/NEW_MODEL.md) is the full walk-through. The Connectors tab edits the connector file |
+| New model | `scripts/add_model.sh` writes the migration, the Vault role, and the connector, then stops. `scripts/demo/add_all.sh` adds a vehicle, a warehouse, and a contract, including the tuples and a name-present rule. [Demo entities](docs/NEW_MODEL.md#demo-entities) is that walk. [Vehicle, step by step](docs/NEW_MODEL.md#vehicle-step-by-step) is the vehicle by hand. The Connectors tab edits the connector file |
 | Ledger migrations | `scripts/migrate.sh` runs dbmate 2.26.0 against `db/migrations` |
 | Connector form | `scripts/build_form.sh` bundles JSON Forms into `web/publish/connector-form.js` |
 | Vault setup | `scripts/setup_vault.sh` |

@@ -4,7 +4,8 @@
 #   ./scripts/new_model.sh product Product products
 #   ./scripts/new_model.sh product Product products --write
 #
-# Then follow the steps the script prints. docs/NEW_MODEL.md is the long version.
+# ./scripts/add_model.sh runs this, applies the table, and registers the Vault role.
+# docs/NEW_MODEL.md is the long version.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
@@ -164,8 +165,13 @@ echo "Wrote policies/${ROLE}.hcl and the creation and revocation statements."
 if [[ -n "${RECORD_ROLE}" ]]; then
   echo "Wrote policies/${RECORD_ROLE}.hcl for the insert."
 fi
+if [[ "${SYNDIC_ADD_MODEL:-}" == "1" ]]; then
+  exit 0
+fi
 echo
-echo "Do these steps next. docs/NEW_MODEL.md explains each one."
+echo "The usual command is ./scripts/add_model.sh ${NAME} ${NOUN} ${TABLE}${WRITE:+ ${WRITE}}"
+echo "It applies the table, registers the Vault role, and restarts the gateway when it is up."
+echo "Run the steps below only when you called this script alone. docs/NEW_MODEL.md explains each one."
 echo
 echo "1. Apply the table:"
 echo "   ./scripts/migrate.sh"
@@ -173,7 +179,7 @@ echo
 echo "2. Register the Vault role. This rewrites the gateway's allowed roles from policies/roles.list:"
 echo "   ./scripts/setup_vault.sh"
 echo
-echo "3. On the Policy screen, Tuples tab, add these lines and publish them:"
+echo "3. On the Policy screen, as the directory editor, add these lines and publish them:"
 echo "   - user: group:accounts-payable"
 echo "     relation: allowed_group"
 echo "     object: tool:match_${NAME}"
@@ -189,7 +195,8 @@ if [[ -n "${RECORD_ROLE}" ]]; then
   echo "     object: tool:record_${NAME}"
 fi
 echo
-echo "4. On the Rules tab, publish a rule whose record is ${NAME} and whose tool is match_${NAME}."
+echo "4. On the Rules tab, the controller submits a rule whose record is ${NAME} and whose tool is match_${NAME}."
+echo "   The auditor publishes that submitted copy."
 echo "   Put the columns the rule judges in decide in ${CONNECTOR}. The scaffold leaves decide empty."
 echo
 echo "5. Restart the gateway so it reads the new connector file:"

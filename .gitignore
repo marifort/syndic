@@ -7,3 +7,4 @@ policy/openfga/*
 !policy/openfga/.gitkeep
 policy/drafts/
 model/proposed.json
+.DS_Store

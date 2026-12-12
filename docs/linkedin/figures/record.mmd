@@ -1,0 +1,7 @@
+flowchart TD
+  said["A clerk says:<br/>record this row"]
+  fields["The model returns<br/>a JSON object<br/>of the write columns"]
+  allow["OpenFGA allows<br/>the person and<br/>the program on<br/>the record tool"]
+  insert["The connector's<br/>Vault role inserts<br/>one row, then<br/>is revoked"]
+  stored["The card names<br/>the row. payable<br/>waits"]
+  said --> fields --> allow --> insert --> stored
