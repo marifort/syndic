@@ -1,0 +1,58 @@
+# Added on top of the root docker-compose.yml. Use both files:
+#   docker compose -f docker-compose.yml -f examples/zero-secret-mcp/compose.yml ...
+# run.sh does that. Nothing here changes the lab stack.
+#
+# agent   the zero-secret agent. Uid 1001, so SPIRE names it ap-agent.
+#         No env_file, no state mount, no Vault or database setting.
+# legacy  the agent most teams build first, with a database login in .env.
+# idp     stand-in for the customer's identity provider. It alone holds the
+#         key that signs a person's token, runs once, and exits.
+
+services:
+  agent:
+    image: syndic
+    user: "1001:1001"
+    pid: "service:spire-agent"
+    entrypoint: ["sh", "-c", "sleep infinity"]
+    stop_signal: SIGKILL
+    healthcheck:
+      disable: true
+    environment:
+      GATEWAY_URL: http://gateway:9090
+      SPIRE_SOCKET: /opt/spire/sockets/agent/api.sock
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_CHAT_MODEL: qwen2.5:7b
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./examples/zero-secret-mcp/agent:/opt/example:ro
+      - agent-sock:/opt/spire/sockets/agent
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  legacy:
+    image: syndic
+    user: "1010:1010"
+    entrypoint: ["sh", "-c", "sleep infinity"]
+    stop_signal: SIGKILL
+    healthcheck:
+      disable: true
+    volumes:
+      - ./examples/zero-secret-mcp/agent:/opt/example:ro
+      - ./examples/zero-secret-mcp/legacy:/opt/legacy:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  idp:
+    image: syndic
+    entrypoint: ["python3", "/opt/example/mint_person_token.py"]
+    healthcheck:
+      disable: true
+    env_file:
+      - conf/demo/web.env
+    environment:
+      PYTHONPATH: /opt/app
+    volumes:
+      - ./examples/zero-secret-mcp/agent:/opt/example:ro

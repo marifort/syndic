@@ -10,6 +10,7 @@ can accept: no Mermaid, no table, and a marked line where each picture goes.
 from __future__ import annotations
 
 import html
+import json
 import re
 from pathlib import Path
 
@@ -17,6 +18,16 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs" / "ARTICLES.md"
 OUT = Path(__file__).resolve().parent
 FIGURES = OUT / "figures"
+URLS_FILE = OUT / "urls.json"
+ARTICLES_ON_GITHUB = "https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md"
+
+
+def article_urls() -> dict[str, str]:
+    """LinkedIn URL for each article id, once published. Empty means not yet."""
+    if not URLS_FILE.exists():
+        return {}
+    data = json.loads(URLS_FILE.read_text())
+    return {key: value for key, value in data.items() if value}
 
 # File stem for each Mermaid block, in the order it appears in that article.
 FIGURE_NAMES = {
@@ -161,7 +172,11 @@ def github_href(url: str) -> str | None:
     if url.startswith("http://") or url.startswith("https://"):
         return url
     if url.startswith("#"):
-        return None
+        # A link to another article. Use its LinkedIn URL when urls.json has one.
+        # Until then point at the section in ARTICLES.md on GitHub, so the link
+        # is absolute and does not break when pasted.
+        article_id = url[1:]
+        return article_urls().get(article_id) or f"{ARTICLES_ON_GITHUB}#{article_id}"
     path = url[2:] if url.startswith("./") else url
     base, _, fragment = path.partition("#")
     href = "https://github.com/marifort/syndic/blob/main/docs/" + base

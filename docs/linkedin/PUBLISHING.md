@@ -34,7 +34,9 @@ Bold, lists, and the repository link come through with the paste. The picture do
 
 LinkedIn cannot insert a table. The three invoice checks in the rule article are a numbered list in the paste file for that reason.
 
-Names of the other articles are words, not links. After those articles are published, select the name, click the **Link** icon in the toolbar, and paste that article's URL.
+Names of the other articles come through as links to that section of `ARTICLES.md` on GitHub, so they work before anything is published. Copy from the HTML file in a browser, never from the rendered `ARTICLES.md` or the IDE preview. Those give bare `#rule` links, and LinkedIn turns them into addresses that do not exist.
+
+After an article is published, put its LinkedIn URL in [urls.json](./urls.json) under its id, run `python3 docs/linkedin/build_articles.py`, and paste again. The links then point at LinkedIn. Or edit them in the editor: select the name, click the **Link** icon, and paste the URL.
 
 ## Put a diagram in the middle of the text
 

@@ -18,7 +18,7 @@ The product, who it is for, and what ships in the image are in [Product](docs/PR
 
 ## Image
 
-The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is where a controller submits the file and an auditor publishes it. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files for the services you already run. What stays open, and what is a commercial fitting, is in [Product](docs/PRODUCT.md#open-source-and-commercial).
+The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is where a controller submits the file and an auditor publishes it. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files for the services you already run. What is open is in [Product](docs/PRODUCT.md#open-source-and-commercial).
 
 The lab runs that image three times. `syndic-gateway-1` is `gateway`, uid 1003, on port 9090 inside the lab and not published on the host. `syndic-publish-1` is `publish`, as root, at http://127.0.0.1:8789. `syndic-web-1` is `demo`, uid 1001, at http://127.0.0.1:8787. Ask, Record, Decisions, and Policy are tabs on that page. Policy is forwarded to the publish process. SPIRE names the process from the uid, so the lab screen is the AP agent and the gateway container is `pay-gateway`. The policy process is not named. The lab screen stays the demo of the AP agent. A customer's agent takes its calls, and the Rules process stays.
 
@@ -73,6 +73,14 @@ Stop with `./scripts/down.sh`.
 The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the auditor and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
 
 Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can run beside ap-payables.
+
+## Examples
+
+[Zero-secret MCP](examples/zero-secret-mcp/README.md) runs the same question twice on top of the lab. First as an agent with a database login in its `.env`, then through the gateway, with a scan of the agent's container after each. The agent holds no long-lived credential for the target system. It needs the lab running, takes about two seconds, and exits 0 only if every scene ended the way it should. An optional scene lets a local model choose the tool.
+```bash
+./scripts/bootstrap.sh
+./examples/zero-secret-mcp/run.sh
+```
 
 ## Ledger
 

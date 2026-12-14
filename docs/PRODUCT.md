@@ -140,7 +140,7 @@ Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The 
 
 ## Open source and commercial
 
-This repository is licensed under the Apache License, Version 2.0. That grant covers the open part, which is what an access team reads in order to sign off. The commercial part is the fitting of that door to services the customer already runs, and it is not in this tree yet.
+This repository is licensed under the Apache License, Version 2.0. That grant covers everything in this tree, which is what an access team reads in order to sign off. Fitting that door to the services a customer already runs is offered separately.
 
 | Open | What an access team can read |
 |------|------------------------------|
@@ -149,17 +149,7 @@ This repository is licensed under the Apache License, Version 2.0. That grant co
 | Demo page | The page on port 8787, the compose file, the reference invoices and receipts, the uid entries. The acceptance questions can be run from the image |
 | Authorization model | `model/authorization-model.json` and the reference tuples, including the notes-bot denial |
 
-The commercial rows are the fittings around that door.
-
-| Commercial | What this image leaves to the customer |
-|------------|----------------------------------------|
-| Their issuer | A verifier for the customer's identity provider. The image checks a shared HMAC secret |
-| A login on Rules | A real login in front of the publish process. The person menu is the lab's way of choosing the editor |
-| Their SPIRE, Vault, and OpenFGA | Packaging and support for the services they already run. The uid entries, the dev Vault, and the sqlite store stay the laptop demo |
-| A signed audit file | The audit line is in the gateway. Signing it is a later product |
-| Their directory | A control plane for their own people and tuples. Users, Tuples, and Model are the lab editors |
-
-The proofs the access team signs off are in the gateway: who asked, which program called, which rule version ran, and that the password was gone before the answer came back. That code stays open so they can read it. [Replacing the lab](#replacing-the-lab) is how each commercial row takes its place.
+The proofs the access team signs off are in the gateway: who asked, which program called, which rule version ran, and that the password was gone before the answer came back. That code stays open so they can read it. [Replacing the lab](#replacing-the-lab) is what a customer's own services take the place of, and which of those replacements are a change in the gateway.
 
 ## What has to be there before a question
 

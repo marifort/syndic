@@ -339,15 +339,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         claims, subject_err = read_subject_token(subject_token, IDP_SECRET, OBO_SECRET, GATEWAY_AUDIENCE)
         if subject_err or claims is None:
-            denied = hop("token", "", "", "assertion", "oauth/token", "deny", subject_err or "invalid subject token")
-            self._send(400, {"error": "invalid_grant", "error_description": subject_err or "invalid subject token", "hops": [denied]})
+            reason = subject_err or "invalid subject token"
+            # The person is not known, because their token did not verify. The
+            # program may be: if its workload token verifies, the log says which
+            # program tried. An unverified claim is never written as a subject.
+            caller, caller_err = verify_workload(actor_token, _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN)
+            caller = "" if caller_err or not caller else caller
+            denied = hop("token", "", "", "assertion", "oauth/token", "deny", reason, caller)
+            self._refuse_exchange("", caller, "", reason, [denied])
             return
         subject = str(claims.get("sub") or "")
         role = role_of(claims)
         actor, work_err = verify_workload(actor_token, _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN)
         if work_err or not actor:
-            denied = hop("spire", subject, role, "jwt-svid", GATEWAY_AUDIENCE, "deny", work_err or "invalid actor token")
-            self._send(400, {"error": "invalid_grant", "error_description": work_err or "invalid actor token", "hops": [denied]})
+            reason = work_err or "invalid actor token"
+            denied = hop("spire", subject, role, "jwt-svid", GATEWAY_AUDIENCE, "deny", reason)
+            self._refuse_exchange(subject, "", role, reason, [denied])
             return
         hops = [hop(
             "spire", subject, role, "jwt-svid", actor, "allow",

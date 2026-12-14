@@ -151,6 +151,19 @@ Choose `alice · accounts payable`.
 
 The first row is id 1 when that table is empty. `payable` is not on the Record card. On Ask it is true. The hand version of the vehicle is [Vehicle, step by step](./NEW_MODEL.md#vehicle-step-by-step).
 
+## Zero-secret example
+
+After bootstrap, one script runs the same question two ways. It starts three small containers beside the lab: a "legacy" agent with a database login in `.env`, an agent with none, and a one-shot stand-in for the identity provider. The long account, with the output of a real run, is [Zero-secret MCP](../examples/zero-secret-mcp/README.md).
+
+```bash
+./examples/zero-secret-mcp/run.sh
+./examples/zero-secret-mcp/run.sh --with-ollama   # a model picks the tool
+```
+
+**Expect:** six scenes, a closing scan, and a final line. The legacy agent connects and the scan of its container finds the login (`RESULT scan found 2`). Alice's call returns `RESULT allow Pay invoice 4411`. The Vault role it used has `0 rows in pg_roles`. Bob's exchange ends `RESULT refused exchange caller denied. engineering has no allowed_group on tool:console`. An agent that signs a person with a guessed key ends `RESULT refused exchange invalid subject token`, and the audit file has a line for it. So does a workload token SPIRE did not issue. The scan of the zero-secret agent ends `RESULT scan clean`. The last line is `PASS`. The script exits 0 only on that line.
+
+The example does not change the lab. It adds `examples/zero-secret-mcp/compose.yml` on top of the root compose file and removes its own containers when it ends. What a scan can and cannot show is in that README, under "What this does not prove".
+
 ## Check
 
 Run this inside the gateway container. That process is uid 1003, so SPIRE names it `pay-gateway`, which is the identity Vault logs in.
