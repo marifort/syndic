@@ -23,7 +23,7 @@ import psycopg
 
 from gateway.connectors import (
     ConnectorError, PredicateError, all_connectors, compile_query, connector_for, connector_for_tool,
-    reload_connectors,
+    reload_connectors, where_schema,
 )
 from gateway.record import coerce, role_for, tool_schema, write_row
 from gateway.fga import decide
@@ -119,7 +119,7 @@ def tool_list() -> list[dict]:
     ]
     for rule in RULES.values():
         connector = connector_for(str(rule["record"]))
-        names = ", ".join(column.name for column in connector.identify)
+        names = ", ".join(f"{column.name} ({column.type})" for column in connector.identify)
         tools.append({
             "name": rule["tool"],
             "description": (
@@ -129,18 +129,7 @@ def tool_list() -> list[dict]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "where": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "column": {"type": "string"},
-                                "op": {"type": "string"},
-                                "value": {},
-                            },
-                            "required": ["column", "op", "value"],
-                        },
-                    },
+                    "where": where_schema(connector),
                     connector.argument: {"type": "integer"},
                 },
             },

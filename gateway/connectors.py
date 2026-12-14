@@ -14,6 +14,10 @@ from decimal import Decimal
 from pathlib import Path
 
 ROW_LIMIT = 20
+MAX_FILTERS = 8
+# The comparisons a filter may use, by the type of the identifying column.
+# _clause refuses anything else, and where_schema publishes the same list.
+OPS = {"number": ("eq",), "text": ("eq", "contains")}
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _ROLE = re.compile(r"^[A-Za-z0-9_-]+$")
 _PLACEHOLDER = re.compile(r"(?<!%)%s")
@@ -172,7 +176,7 @@ def compile_query(connector: Connector, where: object, key: int | None = None) -
         where = []
     if not isinstance(where, list):
         raise PredicateError("where is a list of filters")
-    if len(where) > 8:
+    if len(where) > MAX_FILTERS:
         raise PredicateError("where has too many filters")
     pieces: list[tuple[str, list, str]] = []
     if key is not None:
@@ -189,6 +193,30 @@ def compile_query(connector: Connector, where: object, key: int | None = None) -
     suffix = f"\nWHERE {' AND '.join(sql for sql, _values, _display in pieces)}\nORDER BY row.{connector.argument}\nLIMIT {ROW_LIMIT}"
     visible = f"\nWHERE {' AND '.join(shown)}\nORDER BY row.{connector.argument}\nLIMIT {ROW_LIMIT}"
     return _wrapped(connector) + suffix, params, _wrapped(connector) + visible
+
+
+def where_schema(connector: Connector) -> dict:
+    """The JSON Schema of the `where` argument, drawn from the connector.
+
+    One entry per identifying column, so a caller can build a filter from
+    tools/list alone: the column name, the comparisons that column takes, and
+    the type of the value. A column that decides the answer is not listed.
+    The gateway still checks every filter in compile_query. This only says
+    what that check will accept.
+    """
+    options = []
+    for column in connector.identify:
+        options.append({
+            "type": "object",
+            "properties": {
+                "column": {"const": column.name},
+                "op": {"enum": list(OPS.get(column.type, ()))},
+                "value": {"type": "number" if column.type == "number" else "string"},
+            },
+            "required": ["column", "op", "value"],
+            "additionalProperties": False,
+        })
+    return {"type": "array", "maxItems": MAX_FILTERS, "items": {"oneOf": options}}
 
 
 def _wrapped(connector: Connector) -> str:
@@ -208,6 +236,8 @@ def _clause(connector: Connector, item: object) -> tuple[str, list, str]:
     if column not in known:
         raise PredicateError(f"{column} is not a column this query can name")
     kind = known[column].type
+    if op not in OPS.get(kind, ()):
+        raise PredicateError(f"{column} does not take {op or 'that comparison'}")
     if op == "eq" and kind == "number":
         number = _number(item.get("value"))
         return f"row.{column} = %s", [number], f"row.{column} = {_show_number(number)}"
