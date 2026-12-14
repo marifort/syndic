@@ -42,6 +42,7 @@ FIGURE_NAMES = {
     "record": ["record"],
     "image": ["image"],
     "entity": ["entity"],
+    "owner": ["owner-split", "owner-roles"],
 }
 
 FIGURE_ALT = {
@@ -72,7 +73,7 @@ FIGURE_ALT = {
     ),
     "question": (
         "The agent brings the person and its SPIFFE JWT. OpenFGA allows both and Syndic issues a token. "
-        "search_policy returns the clause. The model returns a where list. Vault reads Postgres and the role "
+        "search_policy returns the clause. tools/list gives the filter schema. The model returns a where list. Vault reads Postgres and the role "
         "is revoked. The rule sets payable. One audit line is written. The model writes the sentence."
     ),
     "record": (
@@ -83,6 +84,17 @@ FIGURE_ALT = {
     "image": (
         "The image holds the gateway, the Rules process, and the demo page. You keep the identity provider, "
         "SPIRE, OpenFGA, Vault, Postgres, and the model."
+    ),
+    "owner-split": (
+        "The agent and its model choose the tool, the filter values, the wording of the prompt, and the sentence. "
+        "The gateway decides which tools exist, which columns a filter may name, the query, the database login "
+        "and its revoke, and payable, the reasons, and the audit line."
+    ),
+    "owner-roles": (
+        "Platform or security owns the gateway's configuration. The data owner owns the connectors and the "
+        "database role. The business process owner owns the rules. The directory team owns the OpenFGA tuples. "
+        "The auditor owns the decision log and approval to publish. The agent developer owns the prompt and "
+        "defines no tool."
     ),
     "entity": (
         "The operator applies the table and the Vault role. The directory editor publishes who may call. "

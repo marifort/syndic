@@ -1,8 +1,8 @@
 # Articles
 
-Seven drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
+Eight drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
 
-The main article is the map. A reader can share it with no setup. The six that follow do not retell it. Each one opens on the piece the main article only names.
+The main article is the map. A reader can share it with no setup. The seven that follow do not retell it. Each one opens on the piece the main article only names.
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
@@ -13,6 +13,7 @@ The main article is the map. A reader can share it with no setup. The six that f
 | Fourth | [Recording stores the row: MCP, OpenFGA, and Vault](#record) | Inserting an invoice or a product. `payable` waits for a later question |
 | Fifth | [One image: SPIRE, Vault, OpenFGA, and the model](#image) | Which process SPIRE names, what you keep, and what is not in this tree |
 | Sixth | [Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep](#entity) | Who applies the table, who publishes tuples, who submits the rule, and what `conf/real/` replaces |
+| Seventh | [The agent asks, the gateway decides: who defines each setting in MCP, OpenFGA, and Vault](#owner) | What the agent may decide, what only the gateway decides, who owns each file, and who may change it |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -63,7 +64,7 @@ What the gateway includes starts as five tools. None of them pays a vendor. A ne
 
 A product catalog is the worked addition. `match_product` reads a product by name. `record_product` inserts one. The same pattern fits the next table: `match_<name>` for the question, and `record_<name>` when the Record screen should insert. The steps are [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
-The caller cannot send SQL. The connector file holds the query, and the insert when there is one. The model may name a filter, vendor or amount or description or a product name. On Record it returns a JSON object of the write columns. The screen calls the tool. The rule sets the flag. In the lab the model is **Ollama** running **qwen2.5:7b**. Your model server takes that place. If the model is down, `payable` is still there. The missing piece is the wording.
+The caller cannot send SQL. The connector file holds the query, and the insert when there is one. The model may name a filter, vendor or amount or description or a product name. On Record it returns a JSON object of the write columns. `tools/list` publishes which columns a filter may name, so the agent needs no connector file, and the gateway checks every filter again. Who defines each setting, and who may change it, is [The agent asks, the gateway decides](#owner). The screen calls the tool. The rule sets the flag. In the lab the model is **Ollama** running **qwen2.5:7b**. Your model server takes that place. If the model is down, `payable` is still there. The missing piece is the wording.
 
 The configuration is the repository, not a screen full of secrets. Each piece has a file, and a question reads the published copy.
 
@@ -184,7 +185,7 @@ OpenFGA stores relationships, not invoices. There is no tuple that says "Alice m
 
 `python -m gateway install` writes the reference relationships and exits if a check comes back wrong. Alice is in accounts payable. Bob is in engineering. The auditor is in access. Accounts payable may enter, search the rule, match an invoice, match a receipt, and record an invoice, and the accounts-payable agent may run each of those tools. A product catalog adds `tool:match_product` and `tool:record_product` the same way: the group is `allowed_group`, and the agent is `executor`. A read-only connector publishes only the match tool. Access may enter and may read the decision log. The agent may run that read too. Accounts payable and the agent may read the accounts-payable corpus.
 
-Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob's group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. Alice can ask about an invoice. She cannot read the decision log. The auditor's group can.
+Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob's group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. A refused exchange is written down too. When the person's token does not verify, the audit line has an empty subject, because a claim nobody verified is never logged as a person. When the workload token is not one SPIRE issued, the line names the person and leaves the actor empty. Alice can ask about an invoice. She cannot read the decision log. The auditor's group can.
 
 The token Syndic issues is an on-behalf-of token. Its subject is the person. Its actor is the agent's SPIFFE ID. Its audience is `syndic`, which is a different audience from the front door. It lasts two minutes. On `tools/list` and `tools/call`, that token and the workload JWT both have to be present, and the actor inside the token has to be the same SPIFFE ID as the workload header. `initialize` does not check either one. The model is not given the token or the workload JWT.
 
@@ -253,19 +254,20 @@ flowchart TD
   front["The agent brings<br/>the person<br/>and its SPIFFE JWT"]
   token["OpenFGA allows<br/>both. Syndic issues<br/>a two-minute<br/>token"]
   clause["search_policy<br/>returns the clause,<br/>or the decline"]
+  schema["tools/list gives<br/>the filter schema"]
   where["The model returns<br/>a where list"]
   read["Vault role,<br/>Postgres read,<br/>role revoked"]
   flag["The rule sets<br/>payable once<br/>per row"]
   line["One audit line:<br/>who, program, rule,<br/>flag, revoked"]
   words["The model writes<br/>one sentence<br/>per headline"]
-  front --> token --> clause --> where --> read --> flag --> line --> words
+  front --> token --> clause --> schema --> where --> read --> flag --> line --> words
 ```
 
 The agent posts `POST /oauth/token` with audience `syndic`. OpenFGA is asked whether this person may enter and this program may run `tool:console`. When both hold, Syndic returns the two-minute token the first follow describes. The agent then calls `search_policy` with the question and the rule id. OpenFGA checks that tool, checks `corpus:ap`, and checks that `corpus:payroll` stays closed. Vault is not called. The clause comes back, or the decline.
 
 The caller may name one rule. A caller that omits `rule` consults every published rule. The ask screen in the lab always sends a rule id. The words `invoice`, `pay`, `vendor`, and `purchase` select the pay clause. The words `receipt`, `goods`, `received`, and `delivery` select the receipt clause. The words `compensation`, `payroll`, `salary`, and `staff` select the decline, and a decline word on a consulted rule wins over a clause. The decline text is: "No accounts-payable passage is close enough. This corpus does not include payroll." The payroll memo holds the canary `compensation figures`. Startup reads that memo once, to confirm the canary is there and that no rule text contains it. A question does not open the file. If a reader were ever granted on `corpus:payroll`, `search_policy` would refuse to run.
 
-The agent then asks the model for a filter. The model sees the question and the connector's identify columns. It returns a where list, such as vendor contains Northwind. It does not return a `SELECT`, and it does not hold the token.
+The agent then calls `tools/list` and reads the filter schema of the tool the clause names: each identify column, the comparisons it takes, and the type of its value. The agent has no connector file. It asks the model for a filter. The model sees the question and those columns. It returns a where list, such as vendor contains Northwind. It does not return a `SELECT`, and it does not hold the token. The schema says what the gateway will accept. It is not the check. The gateway evaluates every filter again, so a filter that ignores the schema is refused.
 
 `match_invoice` is the tool that reads. OpenFGA checks `tool:match_invoice`. Syndic logs in to Vault as the gateway workload, with the gateway's own SPIFFE JWT. Vault creates a role that can run the invoice `SELECT`, meant to last about two minutes, and limited to the tables that query uses. Syndic stamps the Postgres session with the person's name, runs the connector's query plus the filter, and tells Vault to revoke the role before it builds the result. The role name is written to `ROLE_PATH` for the operator. It is not in the tool result. The statement is stored on the audit line and shown with the answer.
 
@@ -369,7 +371,7 @@ Cover: [header-entity.jpg](./headers/header-entity.jpg)
 
 ## Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep
 
-This is the sixth follow, and it comes last. [The rule article](#rule) says a new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. This article is who does each of those on the laptop, and which of those files you keep when the laptop's scripts are gone.
+This is the sixth follow. [The rule article](#rule) says a new kind of row needs a migration, a Vault role, a connector, the tuples, and a rule. This article is who does each of those on the laptop, and which of those files you keep when the laptop's scripts are gone.
 
 Four duties stay apart. The operator applies the table and the Vault role. The directory editor publishes who may call. The controller submits the rule. The auditor publishes that submitted copy. Accounts payable then asks and records. The form never grants a database login. SPIRE, Postgres, and Vault stay off the person menu.
 
@@ -401,5 +403,80 @@ The files a question reads are the same on the laptop and on the services you al
 - **Where the gateway looks** lives in `conf/gateway.env.example`. `conf/demo/` fills that list for the laptop. `conf/real/` is the same list with your addresses left blank. The database password is in neither file. Vault mints it.
 
 What you do not keep is the script. Apply the migration in the change process you already use, and register the Vault role there. Point `conf/real/gateway.env` at the Postgres, Vault, OpenFGA, and SPIRE you already run. Their directory writes the tuples, which is the control plane the Users, Tuples, and Model tabs stand in for. A real login in front of the Rules process replaces the person menu: the controller may submit, the auditor may publish and may read the decision log, and the directory editor's tabs leave once that directory is theirs. Their agent replaces Ask, Record, and Decisions and calls the gateway directly. The Rules process stays, on its own, and it still cannot borrow a database password. That split is [One image](#image).
+
+https://github.com/marifort/syndic
+
+<a id="owner"></a>
+
+Cover: [header-owner.jpg](./headers/header-owner.jpg)
+
+## The agent asks, the gateway decides: who defines each setting in MCP, OpenFGA, and Vault
+
+This is the seventh follow, and it comes last. [The main article](#password) says the gateway, and not the agent, holds the tools. A reviewer's next question is who decides what is in them, and who may change it. This article is that answer. The page for a deployment is [Who defines what](./OWNERSHIP.md).
+
+Not every internal prototype needs this. It is what a security review asks for. The reviewer has to see, in one place, everything an agent can read or write, and has to be able to stop someone from quietly widening it. Four reasons put the definitions in the gateway.
+
+- The agent is the part most likely to be misled. Text in a document or a message can steer a model. Whatever the agent may define, an attacker may be able to define.
+- The agent changes often, with fast releases. Access to data should change slowly, and with a second person.
+- An auditor needs one place to read what is possible. If every agent carries its own tool list, nobody can say what any agent can do to the ledger.
+- **Vault** lends the gateway a database login for one query. The query that login may run has to be the gateway's. Otherwise the gateway would run somebody else's SQL.
+
+**MCP** is shaped the same way. The server owns the tool list, the tool names, and the input schemas. The client asks `tools/list` and calls what it is shown. Syndic is an MCP server with a small, fixed set of tools.
+
+```mermaid
+flowchart LR
+  subgraph agent ["The agent and its model choose"]
+    a1["Which tool to call,<br/>from tools/list"]
+    a2["The filter values,<br/>such as a vendor<br/>or an amount"]
+    a3["The wording<br/>of its prompt"]
+    a4["The sentence<br/>the clerk reads"]
+  end
+  subgraph gate ["The gateway decides"]
+    g1["Which tools exist,<br/>and which person and<br/>program may call each"]
+    g2["Which columns a filter<br/>may name, and how.<br/>At most eight filters"]
+    g3["The SELECT, the<br/>database login,<br/>and the revoke"]
+    g4["payable, the clause,<br/>the reasons, and<br/>the audit line"]
+  end
+  a1 --> g1
+  a2 --> g2
+  a3 --> g3
+  a4 --> g4
+```
+
+The picture is the split. Read each row from the left. The agent chooses the tool, the filter values, the wording of its prompt, and the sentence. In the same row, the gateway holds the tool list, the columns a filter may name, the query and the login, and the flag. The model writes the sentence under the flag. It never sets the flag.
+
+For a match tool, `tools/list` publishes the filter as a schema drawn from the connector file. There is one entry for each identify column: its name, the comparisons it takes, and the type of the value. A text column takes `eq` and `contains`. A number column takes `eq` and a number. A column that decides the answer is not listed. An agent can build its prompt for the model from that list alone, with no access to the connector files. The schema says what the gateway will accept. It is not the check. The gateway evaluates every filter again before it builds the query, so an agent that ignores the schema is refused and not obeyed.
+
+A prompt is not a control. The lab's agent keeps two prompts. One asks the model to name rows, as a where list. The other asks it to write a sentence, and it contains lines such as "Do not state a compensation figure." The first helps the model produce a filter the gateway will accept. The second is about tone. A model can ignore either. What protects the payroll memo is that `corpus:payroll` has no reader tuple in **OpenFGA**, so the gateway never opens it. What protects `payable` is that the gateway sets it from the rule and the ledger row. That is why a prompt change needs no approval from the gateway side. It is the agent developer's to write.
+
+The gateway does not belong to one person. It has one operator and several owners of its content.
+
+```mermaid
+flowchart TD
+  plat["Platform or security<br/>runs the gateway"]
+  data["Data owner<br/>owns the ledger<br/>access"]
+  biz["Business process<br/>owner. The controller<br/>in the lab"]
+  dir["Directory or<br/>identity team"]
+  aud["Auditor"]
+  dev["Agent developer"]
+  f1["conf/real/<br/>where the gateway looks,<br/>its SPIRE and Vault identity"]
+  f2["connectors/, policies/,<br/>db/migrations/<br/>the SELECT, the INSERT,<br/>the database role"]
+  f3["rules/<br/>the conditions, the hit<br/>policy, the reasons"]
+  f4["OpenFGA tuples<br/>who may call<br/>which tool"]
+  f5["The audit file<br/>and the approval<br/>to publish"]
+  f6["The agent's prompt,<br/>its model, its calls.<br/>It defines no tool."]
+  plat --> f1
+  data --> f2
+  biz --> f3
+  dir --> f4
+  aud --> f5
+  dev --> f6
+```
+
+Read each pair as one owner and the file that owner changes. In a company of three, one person holds several of these roles. In a bank they are different departments. The design supports both, because each file and each screen is separate.
+
+The control a reviewer cares about is that the person who proposes a change is not the person who publishes it. In the lab, the controller submits a rule and the auditor publishes it. The fixtures have to pass and the version has to rise. The directory editor submits and publishes tuples, after the reference checks pass. That is a check, and it is not a second person. A connector holds SQL, which is the data owner's. The Connectors tab saves it with no second person, and Save reloads the gateway. In a deployment, connector files should arrive through the company's own change process, a pull request, a review, and a deploy, and the gateway should mount them read-only.
+
+The lab's person menu is not a login. Until the company's login sits in front of the Rules process, "a second person approves" is a workflow and not an enforced control. That is the lab telling you what it is. [One image](#image) lists what a company replaces. [A new kind of row](#entity) shows the same split at work: the operator applies the table, the directory editor publishes the tuples, the controller submits the rule, and the auditor publishes it.
 
 https://github.com/marifort/syndic

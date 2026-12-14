@@ -1,0 +1,17 @@
+flowchart LR
+  subgraph agent ["The agent and its model choose"]
+    a1["Which tool to call,<br/>from tools/list"]
+    a2["The filter values,<br/>such as a vendor<br/>or an amount"]
+    a3["The wording<br/>of its prompt"]
+    a4["The sentence<br/>the clerk reads"]
+  end
+  subgraph gate ["The gateway decides"]
+    g1["Which tools exist,<br/>and which person and<br/>program may call each"]
+    g2["Which columns a filter<br/>may name, and how.<br/>At most eight filters"]
+    g3["The SELECT, the<br/>database login,<br/>and the revoke"]
+    g4["payable, the clause,<br/>the reasons, and<br/>the audit line"]
+  end
+  a1 --> g1
+  a2 --> g2
+  a3 --> g3
+  a4 --> g4

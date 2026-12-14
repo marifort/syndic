@@ -1,0 +1,19 @@
+flowchart TD
+  plat["Platform or security<br/>runs the gateway"]
+  data["Data owner<br/>owns the ledger<br/>access"]
+  biz["Business process<br/>owner. The controller<br/>in the lab"]
+  dir["Directory or<br/>identity team"]
+  aud["Auditor"]
+  dev["Agent developer"]
+  f1["conf/real/<br/>where the gateway looks,<br/>its SPIRE and Vault identity"]
+  f2["connectors/, policies/,<br/>db/migrations/<br/>the SELECT, the INSERT,<br/>the database role"]
+  f3["rules/<br/>the conditions, the hit<br/>policy, the reasons"]
+  f4["OpenFGA tuples<br/>who may call<br/>which tool"]
+  f5["The audit file<br/>and the approval<br/>to publish"]
+  f6["The agent's prompt,<br/>its model, its calls.<br/>It defines no tool."]
+  plat --> f1
+  data --> f2
+  biz --> f3
+  dir --> f4
+  aud --> f5
+  dev --> f6
