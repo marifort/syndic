@@ -76,7 +76,7 @@ Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can
 
 ## Examples
 
-[Zero-secret MCP](examples/zero-secret-mcp/README.md) runs the same question twice on top of the lab. First as an agent with a database login in its `.env`, then through the gateway, with a scan of the agent's container after each. The agent holds no long-lived credential for the target system. It needs the lab running, takes about two seconds, and exits 0 only if every scene ended the way it should. An optional scene lets a local model choose the tool.
+[Zero-secret MCP](examples/zero-secret-mcp/README.md) runs the same question twice on top of the lab. First as an agent with a database login in its `.env`, then through the gateway, with a scan of the agent's container after each. The agent holds no long-lived credential for the target system. It needs the lab running, takes about two seconds, and exits 0 only if every scene ended the way it should. An optional scene lets a local model choose the tool. [Syndic in five minutes](docs/SECURITY_OVERVIEW.md) is the same story for the person who has to approve it, including what the checks do not show.
 ```bash
 ./scripts/bootstrap.sh
 ./examples/zero-secret-mcp/run.sh

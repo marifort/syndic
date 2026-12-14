@@ -218,4 +218,4 @@ The example does not need any change to the rules or the connectors. One change 
 
 ## Related
 
-[Demo](../../docs/DEMO.md) is the lab. [Product](../../docs/PRODUCT.md) says what ships and what a customer replaces.
+[Syndic in five minutes](../../docs/SECURITY_OVERVIEW.md) is the same story for a reviewer. [Demo](../../docs/DEMO.md) is the lab. [Product](../../docs/PRODUCT.md) says what ships and what a customer replaces.

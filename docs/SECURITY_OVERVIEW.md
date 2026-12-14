@@ -1,0 +1,56 @@
+# Syndic in five minutes, for a security reviewer
+
+This page is for the person who has to say yes or no to an AI agent that reads internal data. It says what Syndic does, what you can check yourself, and what the checks do not show.
+
+## The problem it answers
+
+The first version of most agents has a database password or an API key in its `.env` file or its MCP configuration. That login does not expire. Anything that can read the agent's files or environment has it, and a prompt-injected agent can be steered to use it. The database sees one shared account, so nobody can say which person a query was for.
+
+Syndic puts a gateway between the agent and the data. The agent does not hold the login. It cannot write SQL. It asks the gateway for a named tool, and the gateway decides.
+
+## How a call goes
+
+1. **The agent proves which program it is.** SPIRE gives it a workload token that lasts two minutes.
+2. **The agent carries the person's token.** The identity provider issued it. The agent did not sign it.
+3. **The gateway exchanges the two** (OAuth token exchange, RFC 8693) for a two-minute token that names the person and the program.
+4. **OpenFGA decides.** May this person use this tool? May this program act for people? Both must be yes.
+5. **The agent calls a named tool.** It sends filter values, never SQL.
+6. **The gateway gets a database login from Vault** for that one query. The query is a fixed `SELECT` in a connector file. The login can do only what its database role was granted. The gateway revokes it before it returns the answer.
+7. **A published rule decides the answer**, for example whether an invoice can be paid. The model writes the sentence. It does not set the flag.
+8. **The gateway writes down** who asked, which program called, which rule and clause applied, and what the ledger said.
+
+[Product](./PRODUCT.md#how-one-question-moves) draws the same path as a sequence diagram.
+
+## What you can check yourself
+
+| You want to know | Where to look |
+|------------------|---------------|
+| The agent holds no long-lived login | Run `examples/zero-secret-mcp/run.sh`, or run its `scan.py` against your own agent's container. It reports where it finds a known secret by path, never the value |
+| The login is gone after the call | The example reads the role name from `.state/last_role.txt` and asks Postgres. It finds zero rows |
+| Every tool the agent can use | `tools/list`, and the connector files in `connectors/`. One `SELECT` each, with the columns a caller may filter on |
+| Which database rights a tool has | `policies/*.hcl` for Vault and the `GRANT` lines in `db/migrations/` |
+| Who may use which tool | The OpenFGA tuples. In the lab, `policy/tuples.yaml` |
+| What was decided and why | The gateway's audit file, and the `list_decisions` tool. It records allowed calls, OpenFGA refusals, and refused sign-ins, including a forged person token and an unregistered workload |
+| That each leg works on your own services | `python -m gateway check`. [Check](./CHECK.md) is the full account |
+
+## What the checks do not show
+
+Read this before you quote a result.
+
+- **A scan is not a proof of absence.** It looks at environment and files. It cannot see process memory or other containers.
+- **The claim is about the agent, not the whole system.** The agent holds no long-lived credential for the target system. Its credentials are the two-minute workload token and the two-minute delegated token. The gateway is the trusted part and it holds keys.
+- **The lab uses stand-ins.** Two shared HMAC keys sign the person's token and the delegated token, Vault runs in dev mode, and the person menu is not a login. [Product](./PRODUCT.md#replacing-the-lab) says, for each stand-in, what a deployment replaces it with and which replacements are a change in the gateway. [The example](../examples/zero-secret-mcp/README.md#what-this-does-not-prove) lists the same limits.
+- **Some refusals have an empty field on purpose.** A forged person token is logged with no subject, and a workload token SPIRE did not issue is logged with no actor. The log does not record a name it could not verify.
+
+## Who owns what
+
+The gateway defines what an agent may do. The agent decides what to ask for, inside that. A prompt is the agent developer's and is not a control. The control a reviewer cares about is that the person who proposes a change is not the person who publishes it. [Who defines what](./OWNERSHIP.md) names the roles, and lists every setting with who changes it.
+
+## Where to go next
+
+| You want | Read |
+|----------|------|
+| The product and what ships | [Product](./PRODUCT.md) |
+| The same call, with what is sent and returned | [Plain English](./PLAIN_ENGLISH.md) |
+| The example you can run | [Zero-secret MCP](../examples/zero-secret-mcp/README.md) |
+| The operator check | [Check](./CHECK.md) |
