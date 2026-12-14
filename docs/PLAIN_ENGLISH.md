@@ -106,7 +106,7 @@ flowchart LR
 
 The model does not write the `SELECT`. `connectors/invoice.yaml` and `connectors/receipt.yaml` already have it, including the joins. The model names which rows that statement should return.
 
-After `search_policy` returns a clause, the ask screen sends the question and the connector's `identify` columns to the model. The model returns JSON:
+After `search_policy` returns a clause, the ask screen calls `tools/list` and reads the filter schema of the tool the clause names. That is how a customer's agent learns what a filter may name. The screen has no connector file. It sends the question and those columns, with the ops each takes, to the model. The model returns JSON:
 
 ```json
 {"where": [{"column": "vendor", "op": "contains", "value": "Northwind"}]}
@@ -151,7 +151,9 @@ sequenceDiagram
     Gw->>FGA: tool:search_policy, corpus:ap, and a check that corpus:payroll is closed
     Gw->>Gw: The question contains pay and invoice, so the pay clause is returned
     Gw-->>Web: One passage, payroll_opened false
-    Web->>Ollama: The question and the identifying columns. No token
+    Web->>Gw: tools/list
+    Gw-->>Web: The tools, with the filter schema of match_invoice: each identifying column, its ops, its value type
+    Web->>Ollama: The question and the identifying columns, with their ops. No token
     Ollama-->>Web: where vendor contains Northwind, description contains packing supplies, amount eq 9800
     Web->>Gw: tools/call match_invoice, that where list
     Gw->>FGA: user:alice asker, and agent:ap-agent executor, on tool:match_invoice

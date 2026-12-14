@@ -184,7 +184,9 @@ sequenceDiagram
     Agent->>Gw: tools/call search_policy, with the question and rule ap.pay
     Gw->>FGA: tool:search_policy, corpus:ap, and a check that corpus:payroll is closed
     Gw-->>Agent: The clause, or the decline
-    Agent->>Model: The question and the connector's identifying columns. No token
+    Agent->>Gw: tools/list
+    Gw-->>Agent: The filter schema: each identifying column, its ops, its value type
+    Agent->>Model: The question and those columns. No token
     Model-->>Agent: A where list. Not a SELECT
     Agent->>Gw: tools/call match_invoice, with that where list
     Gw->>FGA: tool:match_invoice

@@ -123,7 +123,7 @@
     var object = hop.object || "";
     if (name === "request") return ["Person", "Agent"];
     if (name === "spire") return [object.indexOf("pay-gateway") === -1 ? "Agent" : "Gateway", "SPIRE"];
-    if (name === "token" || name === "initialize") return ["Agent", "Gateway"];
+    if (name === "token" || name === "initialize" || name === "tools/list") return ["Agent", "Gateway"];
     if (name === "openfga" || name === "corpus") return ["Gateway", "OpenFGA"];
     if (name === "policy") return ["Gateway", "Agent"];
     if (name === "vault") return ["Gateway", "Vault"];

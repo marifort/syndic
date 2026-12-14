@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib import error, request
 
 from gateway.authz_data import load_users
-from gateway.connectors import ConnectorError, connector_for, reload_connectors
+from gateway.connectors import ConnectorError, reload_connectors
 from gateway.rules import load_rules, swap_rules
 from gateway.spiffe import fetch_svid
 from gateway.tokens import TOKEN_EXCHANGE, mint_user_assertion
@@ -63,7 +63,7 @@ AUDITOR = ("auditor", ["access"])
 RULES = load_rules()
 PREDICATE_SYSTEM = (
     "You name ledger rows. Return only a JSON object with a where list. "
-    "Each item has column, op, and value. op is eq or contains. "
+    "Each item has column, op, and value. Each column in the request lists the ops it takes. Use only those. "
     "Use eq for a number column. Use contains for a text column, with one word or a short phrase taken from the question. "
     "Use only the columns in the request. "
     "Do not invent a text filter from words that only say a value is missing. "
@@ -191,8 +191,35 @@ def json_object(text: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def name_rows(question: str, connector, earlier: str = "") -> tuple[list | None, str]:
-    columns = [{"name": column.name, "type": column.type} for column in connector.identify]
+def filter_columns(listing: dict, tool: str) -> list[dict] | None:
+    """The columns a filter may name, read from what tools/list published.
+
+    The agent has no connector file. The schema of `where` lists, for each
+    identifying column, its name, the ops it takes, and the type of its value.
+    """
+    tools = (listing.get("result") or {}).get("tools")
+    if not isinstance(tools, list):
+        return None
+    for item in tools:
+        if not isinstance(item, dict) or item.get("name") != tool:
+            continue
+        schema = ((item.get("inputSchema") or {}).get("properties") or {}).get("where") or {}
+        options = (schema.get("items") or {}).get("oneOf")
+        if not isinstance(options, list):
+            return None
+        columns = []
+        for option in options:
+            props = option.get("properties") or {}
+            name = (props.get("column") or {}).get("const")
+            ops = (props.get("op") or {}).get("enum")
+            kind = "number" if (props.get("value") or {}).get("type") == "number" else "text"
+            if isinstance(name, str) and isinstance(ops, list):
+                columns.append({"name": name, "type": kind, "ops": [str(op) for op in ops]})
+        return columns or None
+    return None
+
+
+def name_rows(question: str, columns: list[dict], earlier: str = "") -> tuple[list | None, str]:
     user = json.dumps({"question": question, "columns": columns, "error": earlier})
     text, model_error = chat(PREDICATE_SYSTEM, user)
     if model_error:
@@ -360,7 +387,6 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
     hops.append(trace("initialize", user, role, "none", "mcp", "allow", "initialize does not check either token", spiffe_id))
     _spiffe, svid = fetch_svid(GATEWAY_AUDIENCE)
     rule = rule_by_id(rule_id)
-    connector = connector_for(str(rule["record"])) if rule else None
     _status, policy_doc = mcp("tools/call", token, svid, {"name": "search_policy", "arguments": {"query": question, "rule": rule_id}}, 2)
     policy, policy_err, policy_hops = tool_payload(policy_doc)
     hops.extend(policy_hops)
@@ -373,8 +399,22 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
     passages = policy.get("passages") or []
     sheet_headline = str(rule.get("when_declined") or "") if rule else ""
     sheet_ledger = "Not read."
-    if passages and connector and rule:
-        where, named_error = name_rows(question, connector)
+    if passages and rule:
+        # The agent has no connector file. What a filter may name comes from tools/list.
+        _listed, listing = mcp("tools/list", token, svid, {}, 4)
+        columns = filter_columns(listing, str(passages[0]["tool"]))
+        hops.append(trace(
+            "tools/list", user, role, "tool", str(passages[0]["tool"]),
+            "allow" if columns else "deny",
+            "The agent read the filter schema from the gateway." if columns else "tools/list did not offer a filter for this tool.",
+            spiffe_id,
+        ))
+        if not columns:
+            record = present_refusal(user, groups, question, spiffe_id, "tools/list did not offer a filter for this tool", hops)
+            record["headline"] = "The question was refused"
+            remember(record)
+            return record
+        where, named_error = name_rows(question, columns)
         hops.append(trace(
             "model", user, role, "where", CHAT_MODEL,
             "allow" if where is not None else "deny",
@@ -390,7 +430,7 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
         if where:
             match, match_err = _call_match(token, svid, passages[0]["tool"], where, hops)
             if match_err and any(phrase in match_err for phrase in ("cannot filter", "is not a column", "does not take", "did not name")):
-                where, named_error = name_rows(question, connector, match_err)
+                where, named_error = name_rows(question, columns, match_err)
                 if named_error or not where:
                     record = present_refusal(user, groups, question, spiffe_id, named_error or match_err, hops)
                     record["headline"] = "The ledger call was refused"
