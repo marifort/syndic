@@ -40,6 +40,7 @@ Read this before you quote a result.
 - **A scan is not a proof of absence.** It looks at environment and files. It cannot see process memory or other containers.
 - **The claim is about the agent, not the whole system.** The agent holds no long-lived credential for the target system. Its credentials are the two-minute workload token and the two-minute delegated token. The gateway is the trusted part and it holds keys.
 - **The lab uses stand-ins.** Two shared HMAC keys sign the person's token and the delegated token, Vault runs in dev mode, and the person menu is not a login. [Product](./PRODUCT.md#replacing-the-lab) says, for each stand-in, what a deployment replaces it with and which replacements are a change in the gateway. [The example](../examples/zero-secret-mcp/README.md#what-this-does-not-prove) lists the same limits.
+- **The audit file is not signed.** The gateway appends one JSON line per decision to a plain file. No line is signed and no line holds a hash of the one before it, so the file is not tamper-evident. A deployment should ship the lines to a store that only appends. Signing is not built. [Product](./PRODUCT.md#replacing-the-lab) has the detail.
 - **Some refusals have an empty field on purpose.** A forged person token is logged with no subject, and a workload token SPIRE did not issue is logged with no actor. The log does not record a name it could not verify.
 
 ## Who owns what
