@@ -17,6 +17,7 @@ if [[ -z "${NETWORK}" ]]; then
 fi
 
 echo "Applying migrations in db/migrations."
+# Lab stand-in. Postgres password payables-lab. Not for production.
 docker run --rm \
   --network "${NETWORK}" \
   -v "${ROOT}/db:/db" \

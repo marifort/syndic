@@ -4,7 +4,7 @@ Syndic is a gateway an access team runs in front of an agent. A person asks a fi
 
 Accounts payable is the first workflow. One published rule answers "Can we pay this invoice?" Another answers "Can we accept this goods receipt?" The person selects the rule. The fact in the record is `payable`. The sentence under it is the model's.
 
-This page is the product. The worked examples are in [Use cases](./USE_CASES.md). The lab that demonstrates them on one machine is in [Demo](./DEMO.md). The lines that lab prints are in [Step by step](./STEP_BY_STEP.md).
+This page is the product. The worked examples are in [Use cases](./USE_CASES.md). The lab that demonstrates them on one machine is in [Demo](./DEMO.md). The lines that lab prints are in [Step by step](./STEP_BY_STEP.md). The person's token and the audit line are in [Contracts](./CONTRACTS.md).
 
 ## What it is for
 
@@ -136,7 +136,7 @@ Inside the image:
 | `/opt/app/corpus/payroll/staff-pay.md` | The payroll memo. It is on disk so a closed corpus is visible. A question does not open it |
 | `/usr/local/bin/spire-agent` | The client the process uses to fetch its own workload JWT |
 
-Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The customer already runs those, or the lab compose file starts reference copies so the reference questions can be shown on one machine. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files with the customer's addresses left blank. What the caller sends, and what comes back, is in [Plain English](./PLAIN_ENGLISH.md).
+Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The customer already runs those, or the lab compose file starts reference copies so the reference questions can be shown on one machine. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files with the customer's addresses left blank. What the caller sends, and what comes back, is in [Plain English](./PLAIN_ENGLISH.md). The person-token contract and the audit-line contract are in [Contracts](./CONTRACTS.md).
 
 ## Open source and commercial
 
@@ -153,7 +153,7 @@ The proofs the access team signs off are in the gateway: who asked, which progra
 
 ## Where this stands
 
-This is the state of the image on 18 Dec 2026, after `./scripts/review/all.sh` on the lab. [Demo](./DEMO.md#review) is that script. [Check](./CHECK.md) is the operator command it runs.
+This is the state of the image on 19 Dec 2026. The review on 18 Dec 2026 is still the issuer, fail-closed, and check run. [Demo](./DEMO.md#review) is that script. [Check](./CHECK.md) is the operator command it runs. The two fittings a deployment uses without changing the call are in [Contracts](./CONTRACTS.md): the person's token, and the audit line. Both are environment and a file.
 
 ### What is in the image
 
@@ -171,7 +171,9 @@ A passing check mints each role a published connector names, and each write role
 
 The same run asked as Alice on the lab HMAC path and got `Pay invoice 4411`. It then pointed the check at a closed port. Vault's refusal and OpenFGA's refusal each ended `check failed`. It then served a JWKS inside the gateway container, exchanged an RS256 token for Alice, refused an HMAC token and an `alg: none` token while that issuer was set, and put the lab HMAC path back. Alice's question passed again. That issuer was a key generated for the run. It was not Okta and it was not Entra.
 
-Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. The hosted workflow has not run. This laptop ran the same two jobs.
+Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `925afc1` and both succeeded. This laptop ran the same two jobs.
+
+On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed.
 
 ### What is not done
 
@@ -187,11 +189,10 @@ The review script's issuer, the closed-port check, and the Alice question were t
 
 ### What to do next
 
-1. Push the branch. The hosted workflow then runs the thirteen tests and the image build.
-2. On the customer's issuer, set `IDP_ISSUER` and `IDP_JWKS_URL` or leave the JWKS URL unset so the gateway reads the discovery document. Leave `IDP_JWT_SECRET` unset. Exchange one person token, then run `python -m gateway check` on their Vault and their ledger. A pass stamps their person and shows the role absent from `pg_roles`.
-3. When their agent is a Kubernetes service account, set `WORKLOAD_ISSUER` and the JWKS, and run one question. The gateway's own Vault login stays a SPIFFE JWT until that login is changed on purpose.
-4. Run `examples/zero-secret-mcp/run.sh` against that same issuer, Vault, and ledger. The example as it ships still mints the person with the lab HMAC key.
-5. Leave signing of the gateway's own audit write for a later change in this image. Until then the file is plain JSON, and the place it is shipped to is the customer's.
+1. On the customer's issuer, set `IDP_ISSUER` and `IDP_JWKS_URL` or leave the JWKS URL unset so the gateway reads the discovery document. Leave `IDP_JWT_SECRET` unset. Exchange one person token, then run `python -m gateway check` on their Vault and their ledger. A pass stamps their person and shows the role absent from `pg_roles`.
+2. When their agent is a Kubernetes service account, set `WORKLOAD_ISSUER` and the JWKS, and run one question. The gateway's own Vault login stays a SPIFFE JWT until that login is changed on purpose.
+3. Run `examples/zero-secret-mcp/run.sh` against that same issuer, Vault, and ledger. The example as it ships still mints the person with the lab HMAC key.
+4. Leave signing of the gateway's own audit write for a later change in this image. Until then the file is plain JSON, and the place it is shipped to is the customer's.
 
 ### What not to add for the pilot
 
@@ -509,11 +510,11 @@ A projected Kubernetes service-account token is accepted beside that SPIFFE JWT.
 
 **Their directory replaces the Users tab and the Tuples tab.** The store is the authority. The relations are `member`, `allowed_group`, `executor`, `reader_group`, and `reader_agent`. Their directory writes those tuples. The two tabs are the lab's editor for the same store. A publish from either tab runs the reference checks first, on a throwaway store, and those checks require Alice, Bob, the auditor, the AP agent, and the notes bot to keep the same allow and the same deny. A list that flips one of them is refused. Their directory does not go through that editor, so those five names are the lab's regression and the acceptance questions. They are not their production directory. The five types in the model stay: `user`, `agent`, `group`, `tool`, and `corpus`.
 
-**Their identity provider replaces the shared HMAC.** The lab still checks the person's assertion as HMAC-SHA256 with `IDP_JWT_SECRET`. That token needs `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. A deployment sets `IDP_ISSUER`. The gateway then checks the issuer, the audience, the expiry, and the signature against the issuer's JWKS, which it caches and refreshes when a key id is unknown. `alg: none` is refused. HMAC is refused on that path, so `IDP_JWT_SECRET` stays unset. `sub` is the person id the directory uses. The group list has to be on the token. `idtyp` `app` is refused. OpenFGA still decides the tool from the person id and the agent.
+**Their identity provider replaces the shared HMAC.** [Contracts](./CONTRACTS.md) is that fitting. The lab still checks the person's assertion as HMAC-SHA256 with `IDP_JWT_SECRET`. That token needs `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. A deployment sets `IDP_ISSUER`. The gateway then checks the issuer, the audience, the expiry, and the signature against the issuer's JWKS, which it caches and refreshes when a key id is unknown. `alg: none` is refused. HMAC is refused on that path, so `IDP_JWT_SECRET` stays unset. `sub` is the person id the directory uses. The group list has to be on the token. `idtyp` `app` is refused. OpenFGA still decides the tool from the person id and the agent.
 
 **Their login replaces the person menu.** The menu on port 8787 chooses the clerk, Bob, the controller, the directory editor, or the auditor, and it creates no password. Their identity provider, in front of the policy process, is that choice. A controller may draft and submit. An auditor may publish a submitted rule and may read the decision log. A directory editor may publish users, tuples, and a model proposal. The Rules tab, the fixtures, the version, and the reload stay. The Users, Tuples, and Model tabs leave once the directory and the model pipeline are theirs. That login is not in this image. Until it is, the menu is how the lab chooses the editor, and each person sees only their own screens.
 
-**A signed audit file is not in this image.** The gateway appends one JSON line to `AUDIT_PATH` for each decision, and it is a plain file. Nothing signs a line, and no line holds a hash of the one before it, so a person who can write to that file can change it, and nothing in the file shows that. Where the log goes is the customer's choice. The usual fitting is to ship each line to a store that only appends, and to restrict who can write the file. Signing each line, or a batch, is a later piece of work and is not built.
+**A signed audit file is not in this image.** [Contracts](./CONTRACTS.md) is the write this image already does. The gateway appends one JSON line to `AUDIT_PATH` for each decision, and it is a plain file. Nothing signs a line, and no line holds a hash of the one before it, so a person who can write to that file can change it, and nothing in the file shows that. Where the log goes is the customer's choice. The usual fitting is to ship each line to a store that only appends, and to restrict who can write the file. Signing each line, or a batch, is a later piece of work and is not built.
 
 **Their model replaces Ollama.** The gateway never calls a model. Their agent asks the model for the `where` list, sends that list to the tool, and asks the model for the sentence after `payable` is set. On a record, the model sees the sentence and the `record_invoice` tool, and it still does not see the token or the workload JWT. It does not write the insert.
 

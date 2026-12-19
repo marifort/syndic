@@ -1,9 +1,10 @@
 """Person assertions and on-behalf-of tokens.
 
-The lab identity provider signs the person's assertion with a shared HMAC
-secret. A deployment sets an issuer. The gateway then checks that issuer, the
-audience, the expiry, and the signature against a cached JWKS. alg none and
-HMAC are refused on that path.
+The person-token contract is environment, not an adapter. The lab signs the
+person's assertion with IDP_JWT_SECRET. A deployment sets IDP_ISSUER and
+leaves that secret unset. The gateway then checks issuer, audience, expiry,
+and signature against a cached JWKS. alg none and HMAC are refused on that
+path. docs/CONTRACTS.md is the full contract.
 
 The gateway signs the exchanged token with a key only it holds. The public
 key is published so another service can verify the token without the secret.

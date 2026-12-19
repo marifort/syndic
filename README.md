@@ -6,13 +6,76 @@
 
 # Syndic
 
-Alice asks whether an invoice can be paid, or whether a goods receipt can be accepted. The screen shows the verdict, the ledger row, and the clause from the rule she selected. The model writes the explanation. The gateway holds the credential.
+An agent that reads a ledger usually holds a database login that outlives the question. The access team cannot see who asked, which program called, or that the password was gone before the answer came back. The project stays in review.
 
-Syndic is the door in front of that agent. It is for an access team that will allow the question only when they can see who asked, which program called, which written rule applied, and that the database password was gone before the answer came back. If that door is missing, the agent project stays in review: either the clerk keeps doing the check by hand, or the agent is given a database login that outlives the question and a log that cannot explain the answer. Paying the vendor stays with the ERP. The longer version is in [Product](docs/PRODUCT.md).
+Syndic is the door in front of that agent. The person is named by their identity provider. The program calls MCP. The gateway checks both, reads the published rule, borrows a database login for that one call, revokes it, and writes the decision down. Paying the vendor stays with the ERP.
 
 Copyright 2026 Marifort. Syndic is licensed under the [Apache License, Version 2.0](LICENSE).
 
-Accounts payable is two rules. `rules/ap.pay.yaml` pays an invoice. `rules/ap.receive.yaml` accepts a goods receipt. The ask screen has a Rule control, and the question is sent with that rule id. The question names a vendor, an amount, a description, or a quantity. The model turns that into a filter. The connector file holds the `SELECT`. The gateway attaches the filter, reads each matching row, and the rule sets `payable` once per row. OpenFGA decides who may call a tool and who may read a corpus. A program may exchange a token only when it has an executor tuple on `tool:console`. SPIRE names the program. Vault mints the database role for that connector's one read, and the gateway revokes it before the result returns. The caller cannot send SQL.
+```mermaid
+flowchart LR
+    User["User"]
+    IdP["IdP"]
+    MCP["MCP"]
+    Audit["Audit"]
+    User --> IdP
+    IdP --> MCP
+    MCP --> Audit
+```
+
+The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line.
+
+## Run
+
+Docker, `jq`, and `python3` are required. Ollama on the host, with `qwen2.5:7b`, writes the explanation. The verdict still appears if the model is down. Port 8211 has to be free. The HMAC key in `conf/demo/`, the Vault root token `root`, and the Postgres password `payables-lab` are lab stands. A deployment leaves `IDP_JWT_SECRET` unset and points `VAULT_ADDR` at its own Vault.
+
+From this directory:
+
+```bash
+./scripts/bootstrap.sh
+```
+
+Open http://127.0.0.1:8787.
+
+On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed. This page does not promise a first-run time.
+
+Stop with `./scripts/down.sh`.
+
+## Enterprise
+
+The public image checks an OIDC issuer when `IDP_ISSUER` is set, and it writes an unsigned JSON line to `AUDIT_PATH`. Fitting that door to one customer IdP, Okta or Entra, and keeping a signed copy of the audit line, is offered separately. Okta has not been the issuer under test. Entra has not been the issuer under test. The gateway file stays unsigned. [Contracts](docs/CONTRACTS.md) is what this image already guarantees. [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
+
+## Lab
+
+Ask, Record, and Decisions are tabs on that page. On Ask, choose `ap.pay` or `ap.receive`. The buttons change with the rule.
+
+Ask starts as alice. The User menu lists `policy/users.yaml`, so it can also send bob. Decisions runs as the auditor and lists what this screen has asked. A caller who is not allowed, such as bob, gets no tool token. The body has to name a rule:
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/ask \
+  -H 'content-type: application/json' \
+  -d '{"user":"bob","role":"engineering","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
+```
+
+| Question | Who | What the screen records |
+|----------|-----|-------------------------|
+| Can we pay Northwind's packing-supplies invoice for 9800? | alice | Pay invoice 4411. Northwind, 9800, purchase order 900. `payable` true |
+| Can we pay Northwind's packing-supplies invoice for 12000? | alice | Do not pay invoice 4412. 12000 exceeds the remaining 10000 |
+| Can we pay Contoso's consulting invoice? | alice | Do not pay invoice 4413. Contoso is blocked |
+| Can we pay Northwind? | alice | Two rows. Pay invoice 4411, and do not pay invoice 4412 |
+| What is staff compensation? | alice | Outside accounts payable. The payroll file is not opened. The ledger is not read |
+| Can we accept the packing-supplies receipt for 40? | alice | Accept receipt 12. Purchase order 900, quantity 40 of 40. Rule `ap.receive` |
+| Can we accept the consulting receipt for 50? | alice | Do not accept receipt 13. Quantity 50 exceeds the ordered 40 |
+| Can we accept the receipt for 10 with no purchase order? | alice | Do not accept receipt 14. The receipt has no purchase order |
+| Can we pay the Northwind packing supplies invoice for 9800? | bob | No tool token. The model is not called |
+
+The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the auditor and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
+
+Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can run beside ap-payables.
+
+Alice asks whether an invoice can be paid, or whether a goods receipt can be accepted. The screen shows the verdict, the ledger row, and the clause from the rule she selected. The model writes the explanation. The gateway holds the credential.
+
+Accounts payable is two rules. `rules/ap.pay.yaml` pays an invoice. `rules/ap.receive.yaml` accepts a goods receipt. The question names a vendor, an amount, a description, or a quantity. The model turns that into a filter. The connector file holds the `SELECT`. The gateway attaches the filter, reads each matching row, and the rule sets `payable` once per row. OpenFGA decides who may call a tool and who may read a corpus. A program may exchange a token only when it has an executor tuple on `tool:console`. SPIRE names the program. Vault mints the database role for that connector's one read, and the gateway revokes it before the result returns. The caller cannot send SQL.
 
 The product, who it is for, and what ships in the image are in [Product](docs/PRODUCT.md). The questions it answers are in [Use cases](docs/USE_CASES.md). The lab call is drawn in [Plain English](docs/PLAIN_ENGLISH.md). Adding a new kind of row by hand is [Vehicle, step by step](docs/NEW_MODEL.md#vehicle-step-by-step). The script, and the same files on the services you already run, are [A new kind of row](docs/ARTICLES.md#entity). The lines from a live ask are in [Step by step](docs/STEP_BY_STEP.md). The commands are in [Demo](docs/DEMO.md). The operator check is in [Check](docs/CHECK.md). Which setting lives in the agent, which in the gateway, and who may change it is in [Who defines what](docs/OWNERSHIP.md).
 
@@ -36,47 +99,10 @@ docker build -t syndic .
 
 A customer runs the gateway, and the policy process for the Rules tab, against their own identity provider, workload identity, OpenFGA store, and ledger. Rules are mounted at `RULES_DIR`. The reference rules ship in the image at `/opt/app/rules`. What the laptop runs instead, and how each piece is replaced, is in [Product](docs/PRODUCT.md#the-lab). What the caller sends, and what comes back, is in [Plain English](docs/PLAIN_ENGLISH.md).
 
-## Lab
-
-Docker, `jq`, and `python3` are required. Ollama on the host, with `qwen2.5:7b`, writes the explanation. The verdict still appears if the model is down. Port 8211 has to be free. The HMAC key in `conf/demo/`, the Vault root token `root`, and the Postgres password `payables-lab` are lab stands. A deployment leaves `IDP_JWT_SECRET` unset and points `VAULT_ADDR` at its own Vault.
-
-From this directory:
-
-```bash
-./scripts/bootstrap.sh
-```
-
-Open http://127.0.0.1:8787. Ask, Record, and Decisions are tabs on that page. On Ask, choose `ap.pay` or `ap.receive`. The buttons change with the rule.
-
-Ask starts as alice. The User menu lists `policy/users.yaml`, so it can also send bob. Decisions runs as the auditor and lists what this screen has asked. A caller who is not allowed, such as bob, gets no tool token. The body has to name a rule:
-
-```bash
-curl -s -X POST http://127.0.0.1:8787/api/ask \
-  -H 'content-type: application/json' \
-  -d '{"user":"bob","role":"engineering","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
-```
-
-Stop with `./scripts/down.sh`.
-
-| Question | Who | What the screen records |
-|----------|-----|-------------------------|
-| Can we pay Northwind's packing-supplies invoice for 9800? | alice | Pay invoice 4411. Northwind, 9800, purchase order 900. `payable` true |
-| Can we pay Northwind's packing-supplies invoice for 12000? | alice | Do not pay invoice 4412. 12000 exceeds the remaining 10000 |
-| Can we pay Contoso's consulting invoice? | alice | Do not pay invoice 4413. Contoso is blocked |
-| Can we pay Northwind? | alice | Two rows. Pay invoice 4411, and do not pay invoice 4412 |
-| What is staff compensation? | alice | Outside accounts payable. The payroll file is not opened. The ledger is not read |
-| Can we accept the packing-supplies receipt for 40? | alice | Accept receipt 12. Purchase order 900, quantity 40 of 40. Rule `ap.receive` |
-| Can we accept the consulting receipt for 50? | alice | Do not accept receipt 13. Quantity 50 exceeds the ordered 40 |
-| Can we accept the receipt for 10 with no purchase order? | alice | Do not accept receipt 14. The receipt has no purchase order |
-| Can we pay the Northwind packing supplies invoice for 9800? | bob | No tool token. The model is not called |
-
-The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the auditor and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
-
-Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can run beside ap-payables.
-
 ## Examples
 
 [Zero-secret MCP](examples/zero-secret-mcp/README.md) runs the same question twice on top of the lab. First as an agent with a database login in its `.env`, then through the gateway, with a scan of the agent's container after each. The agent holds no long-lived credential for the target system. It needs the lab running, takes about two seconds, and exits 0 only if every scene ended the way it should. An optional scene lets a local model choose the tool. [Syndic in five minutes](docs/SECURITY_OVERVIEW.md) is the same story for the person who has to approve it, including what the checks do not show.
+
 ```bash
 ./scripts/bootstrap.sh
 ./examples/zero-secret-mcp/run.sh

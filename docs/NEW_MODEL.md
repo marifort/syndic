@@ -183,7 +183,7 @@ ap-product-match ap-product-match.creation.sql ap-product-match.revocation.sql
 
 It writes each policy, sets the gateway's JWT role so its token can read all of those roles, and sets the database engine's allowed roles to the same list. Then it mints one credential for each role and revokes it, which is the check that the SQL works. Run it again after you add a line. It replaces the previous list, so the older roles stay included.
 
-This needs `.state/jwt-pub.pem`, which bootstrap writes. The lab user is `vault` with password `vault-lab-password`. The migration creates that user. Setup has to run after the migration.
+This needs `.state/jwt-pub.pem`, which bootstrap writes. The lab user is `vault` with password `vault-lab-password`, a lab stand. The migration creates that user. Setup has to run after the migration.
 
 ## Let accounts payable call the tool
 

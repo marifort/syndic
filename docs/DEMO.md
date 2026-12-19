@@ -1,12 +1,14 @@
 # Demo
 
-Read [Plain English](./PLAIN_ENGLISH.md) for the business call. This page is the run. [Step by step](./STEP_BY_STEP.md) is what the running stack printed, line by line.
+Read [Plain English](./PLAIN_ENGLISH.md) for the business call. This page is the run. [Step by step](./STEP_BY_STEP.md) is what the running stack printed, line by line. The person's token and the audit line are in [Contracts](./CONTRACTS.md).
 
 **Prereq:** Docker running, `jq`, and `python3`. Ollama with `qwen2.5:7b` writes the explanation. The verdict still appears if that model is down. Port 8211 has to be free. Vault in this project is published on 8211 so another Vault on 8200 or 8201 can stay up. OpenFGA is published on 8090. Bootstrap builds the `syndic` image. The gateway container runs `python -m gateway`. The screen container runs `python -m gateway demo`. From this directory:
 
 ```bash
 ./scripts/bootstrap.sh
 ```
+
+On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then bootstrap. The images were already on disk. Bootstrap finished in 35 seconds. A first clone that still has to pull the images was not timed.
 
 **Expect from bootstrap.** The script prints its steps in order.
 

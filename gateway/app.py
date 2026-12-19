@@ -121,6 +121,11 @@ def hop(name: str, user: str, role: str, permission: str, obj: str, decision: st
 
 
 def audit(record: dict) -> None:
+    """Append one unsigned JSON line to AUDIT_PATH.
+
+    The audit contract is that file. This write does not sign the line and
+    does not ship it. docs/CONTRACTS.md is the full contract.
+    """
     record["ts"] = time.time()
     AUDIT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with AUDIT_PATH.open("a") as handle:
