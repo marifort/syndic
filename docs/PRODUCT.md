@@ -171,7 +171,7 @@ A passing check mints each role a published connector names, and each write role
 
 The same run asked as Alice on the lab HMAC path and got `Pay invoice 4411`. It then pointed the check at a closed port. Vault's refusal and OpenFGA's refusal each ended `check failed`. It then served a JWKS inside the gateway container, exchanged an RS256 token for Alice, refused an HMAC token and an `alg: none` token while that issuer was set, and put the lab HMAC path back. Alice's question passed again. That issuer was a key generated for the run. It was not Okta and it was not Entra.
 
-Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `925afc1` and both succeeded. This laptop ran the same two jobs.
+Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` and both succeeded. This laptop ran the same two jobs.
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed.
 

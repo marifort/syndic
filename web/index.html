@@ -29,92 +29,134 @@
     </header>
 
     <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask">
-      <form id="ask-form" class="ask-form">
-        <div class="caller">
-          <label class="field" for="rule">Rule
-            <select id="rule" name="rule"></select>
-          </label>
-          <label class="field" for="user">User
-            <select id="user" name="user">
-              <option value="alice" selected>alice</option>
-              <option value="bob">bob</option>
-            </select>
-          </label>
-          <label class="field" for="role">Role
-            <select id="role" name="role">
-              <option value="accounts-payable" selected>accounts payable</option>
-              <option value="engineering">engineering</option>
-              <option value="access">access</option>
-            </select>
-          </label>
+      <section class="group" aria-labelledby="ask-caller-title">
+        <h2 id="ask-caller-title">Caller</h2>
+        <form id="ask-form" class="ask-form">
+          <div class="caller">
+            <label class="field" for="rule">Rule
+              <select id="rule" name="rule"></select>
+            </label>
+            <label class="field" for="user">User
+              <select id="user" name="user">
+                <option value="alice" selected>alice</option>
+                <option value="bob">bob</option>
+              </select>
+            </label>
+            <label class="field" for="role">Role
+              <select id="role" name="role">
+                <option value="accounts-payable" selected>accounts payable</option>
+                <option value="engineering">engineering</option>
+                <option value="access">access</option>
+              </select>
+            </label>
+          </div>
+          <label class="kicker" for="question">Question</label>
+          <div class="ask-row">
+            <input id="question" name="question" type="text" maxlength="500" autocomplete="off" placeholder="Can we pay Northwind's packing-supplies invoice for 9800?" required>
+            <button type="submit" id="ask-submit">Ask</button>
+          </div>
+        </form>
+      </section>
+      <section class="group" aria-labelledby="q-label">
+        <h2 id="q-label">From the rule</h2>
+        <div class="prompts" id="prompts" role="group" aria-labelledby="q-label"></div>
+        <p class="status" id="status" hidden></p>
+      </section>
+      <section class="group" id="ask-results" aria-labelledby="ask-results-title" hidden>
+        <h2 id="ask-results-title">Answers</h2>
+        <div class="log-head" id="ask-head" aria-hidden="true">
+          <span>Person</span>
+          <span>Role</span>
+          <span>Question</span>
+          <span>payable</span>
         </div>
-        <label class="kicker" for="question">Question</label>
-        <div class="ask-row">
-          <input id="question" name="question" type="text" maxlength="500" autocomplete="off" placeholder="Can we pay Northwind's packing-supplies invoice for 9800?" required>
-          <button type="submit" id="ask-submit">Ask</button>
-        </div>
-      </form>
-      <p class="kicker" id="q-label">From the rule</p>
-      <div class="prompts" id="prompts" role="group" aria-labelledby="q-label"></div>
-      <p class="status" id="status" hidden></p>
-      <div id="thread" class="thread" aria-live="polite"></div>
+        <div class="log" id="ask-log" role="group" aria-label="Asked questions"></div>
+        <div id="thread" class="thread" aria-live="polite"></div>
+      </section>
     </div>
 
     <div id="panel-record" role="tabpanel" aria-labelledby="tab-record" hidden>
-      <form id="record-form" class="ask-form">
-        <div class="caller">
-          <label class="field" for="record-kind">Record
-            <select id="record-kind" name="record"></select>
-          </label>
+      <section class="group" aria-labelledby="record-title">
+        <h2 id="record-title">Record</h2>
+        <form id="record-form" class="ask-form">
+          <div class="caller">
+            <label class="field" for="record-kind">Kind
+              <select id="record-kind" name="record"></select>
+            </label>
+          </div>
+          <label class="kicker" for="prompt">Prompt</label>
+          <textarea id="prompt" name="prompt" maxlength="500" rows="3" required placeholder=""></textarea>
+          <div class="ask-row">
+            <button type="submit" id="record-submit" disabled>Record</button>
+          </div>
+        </form>
+        <p class="quiet intro" id="record-intro"></p>
+      </section>
+      <section class="group" aria-labelledby="ex-label">
+        <h2 id="ex-label">Examples</h2>
+        <div class="prompts" id="record-prompts" role="group" aria-labelledby="ex-label"></div>
+        <p class="status" id="record-status" hidden></p>
+      </section>
+      <section class="group" id="record-results" aria-labelledby="record-results-title" hidden>
+        <h2 id="record-results-title">Recorded rows</h2>
+        <div class="log-head record-head" id="record-head" aria-hidden="true">
+          <span>Kind</span>
+          <span>Prompt</span>
+          <span>recorded</span>
         </div>
-        <label class="kicker" for="prompt">Prompt</label>
-        <textarea id="prompt" name="prompt" maxlength="500" rows="3" required placeholder=""></textarea>
-        <div class="ask-row">
-          <button type="submit" id="record-submit" disabled>Record</button>
-        </div>
-      </form>
-      <p class="quiet intro" id="record-intro"></p>
-      <p class="kicker" id="ex-label">Examples</p>
-      <div class="prompts" id="record-prompts" role="group" aria-labelledby="ex-label"></div>
-      <p class="status" id="record-status" hidden></p>
-      <div id="record-thread" class="thread" aria-live="polite"></div>
+        <div class="log" id="record-log" role="group" aria-label="Recorded rows"></div>
+        <div id="record-thread" class="thread" aria-live="polite"></div>
+      </section>
     </div>
 
     <div id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <section class="group" aria-labelledby="log-title">
+        <h2 id="log-title">Decision log</h2>
         <div class="log-head" aria-hidden="true">
-        <span>Person</span>
-        <span>Role</span>
-        <span>Question</span>
-        <span>payable</span>
-      </div>
-      <div class="log" id="log" role="group" aria-label="Decisions"></div>
-      <p class="status" id="log-status" hidden></p>
-      <article class="sheet" id="detail" hidden>
-        <div class="verdict">
-          <p class="headline" id="detail-headline"></p>
-          <p class="flag">payable <span id="detail-payable"></span></p>
+          <span>Person</span>
+          <span>Role</span>
+          <span>Question</span>
+          <span>payable</span>
         </div>
-        <dl class="facts" id="detail-facts"></dl>
-        <div id="detail-hops"></div>
-      </article>
+        <div class="log" id="log" role="group" aria-label="Decisions"></div>
+        <p class="status" id="log-status" hidden></p>
+      </section>
+      <section class="group" id="detail-group" aria-labelledby="detail-title" hidden>
+        <h2 id="detail-title">Selected decision</h2>
+        <article class="sheet" id="detail">
+          <div class="verdict">
+            <p class="headline" id="detail-headline"></p>
+            <p class="flag">payable <span id="detail-payable"></span></p>
+          </div>
+          <dl class="facts" id="detail-facts"></dl>
+          <div id="detail-hops"></div>
+        </article>
+      </section>
     </div>
 
     <div id="panel-policy" role="tabpanel" aria-labelledby="tab-policy" hidden>
-      <iframe id="policy-frame" class="policy-frame" title="Policy"></iframe>
+      <section class="group group-fill" aria-labelledby="policy-title">
+        <h2 id="policy-title">Policy</h2>
+        <iframe id="policy-frame" class="policy-frame" title="Policy"></iframe>
+      </section>
     </div>
 
     <div id="panel-product" role="tabpanel" aria-labelledby="tab-product" hidden>
       <p class="status" id="product-status">Loading the rule and the parameters.</p>
       <div id="product-body" hidden>
-        <p class="kicker">Published rules</p>
-        <div id="rules"></div>
-        <p class="kicker product-gap">Parameters this gateway is using</p>
-        <div class="param-head" aria-hidden="true">
-          <span>Name</span>
-          <span>What it is for</span>
-          <span>Value</span>
-        </div>
-        <div id="parameters"></div>
+        <section class="group" aria-labelledby="rules-title">
+          <h2 id="rules-title">Published rules</h2>
+          <div id="rules"></div>
+        </section>
+        <section class="group" aria-labelledby="parameters-title">
+          <h2 id="parameters-title">Parameters this gateway is using</h2>
+          <div class="param-head" aria-hidden="true">
+            <span>Name</span>
+            <span>What it is for</span>
+            <span>Value</span>
+          </div>
+          <div id="parameters"></div>
+        </section>
       </div>
     </div>
     <footer class="legal">© 2026 Marifort</footer>

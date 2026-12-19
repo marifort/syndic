@@ -23,9 +23,15 @@
   var roleDefaults = { alice: "accounts-payable", bob: "engineering" };
   var callerFor = "";
   var prompts = document.getElementById("prompts");
+  var askHead = document.getElementById("ask-head");
+  var askLog = document.getElementById("ask-log");
+  var askResults = document.getElementById("ask-results");
+  var asks = [];
+  var askSelected = 0;
   var log = document.getElementById("log");
   var logStatus = document.getElementById("log-status");
   var detail = document.getElementById("detail");
+  var detailGroup = document.getElementById("detail-group");
   var productStatus = document.getElementById("product-status");
   var productBody = document.getElementById("product-body");
   var rules = document.getElementById("rules");
@@ -328,8 +334,51 @@
     var hops = renderHops(record.hops);
     if (hops) article.appendChild(hops);
     article.appendChild(asked);
-    thread.appendChild(article);
-    article.scrollIntoView({ block: "nearest" });
+    return article;
+  }
+
+  function showAskDetail(record) {
+    thread.replaceChildren();
+    if (!record) return;
+    thread.appendChild(showAnswer(record));
+  }
+
+  function renderAskLog() {
+    askLog.replaceChildren();
+    askHead.hidden = !asks.length;
+    asks.forEach(function (record, index) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "log-row";
+      button.setAttribute("aria-pressed", index === askSelected ? "true" : "false");
+      var person = document.createElement("span");
+      var role = document.createElement("span");
+      var question = document.createElement("span");
+      var result = document.createElement("span");
+      person.textContent = record.person || "";
+      role.className = "role";
+      role.textContent = record.group || "";
+      question.textContent = record.question || record.headline || "";
+      result.textContent = record.payable || "";
+      result.className = "result " + tone(record.payable);
+      button.appendChild(person);
+      button.appendChild(role);
+      button.appendChild(question);
+      button.appendChild(result);
+      button.addEventListener("click", function () {
+        askSelected = index;
+        renderAskLog();
+      });
+      askLog.appendChild(button);
+    });
+    askResults.hidden = !asks.length;
+    showAskDetail(asks[askSelected]);
+  }
+
+  function rememberAsk(record) {
+    asks.unshift(record);
+    askSelected = 0;
+    renderAskLog();
   }
 
   function showDetail(record) {
@@ -351,6 +400,7 @@
     var rendered = renderHops(record.hops);
     if (rendered) hops.appendChild(rendered);
     detail.hidden = false;
+    detailGroup.hidden = false;
   }
 
   function renderLog() {
@@ -382,7 +432,10 @@
       log.appendChild(button);
     });
     if (decisions.length) showDetail(decisions[0]);
-    else detail.hidden = true;
+    else {
+      detail.hidden = true;
+      detailGroup.hidden = true;
+    }
   }
 
   function promptButtons() {
@@ -413,7 +466,7 @@
     }).then(function (result) {
       setBusy(false);
       if (!result.ok) {
-        showAnswer({
+        rememberAsk({
           question: text,
           headline: "The question did not finish",
           payable: "not reached",
@@ -426,15 +479,17 @@
         });
         return;
       }
-      showAnswer(result.body);
+      rememberAsk(result.body);
     }).catch(function () {
       setBusy(false);
-        showAnswer({
+        rememberAsk({
           question: text,
           headline: "The question did not finish",
           payable: "not reached",
           clause: "The screen could not reach the agent.",
           explanation: "",
+          person: selectedUser(),
+          group: selectedRole(),
           asked: "",
           facts: []
         });
@@ -618,6 +673,7 @@
       if (!decisions.length) {
         log.replaceChildren();
         detail.hidden = true;
+        detailGroup.hidden = true;
         logStatus.hidden = false;
         logStatus.textContent = "No decisions yet. Ask a question first.";
         return;
@@ -637,6 +693,11 @@
   var recordPrompts = document.getElementById("record-prompts");
   var recordStatus = document.getElementById("record-status");
   var recordThread = document.getElementById("record-thread");
+  var recordHead = document.getElementById("record-head");
+  var recordLog = document.getElementById("record-log");
+  var recordResults = document.getElementById("record-results");
+  var records = [];
+  var recordSelected = 0;
   var tabNames = { ask: "ask", record: "record", log: "decisions", policy: "policy", product: "product" };
   var tabFromHash = { ask: "ask", record: "record", decisions: "log", policy: "policy", product: "product" };
 
@@ -700,8 +761,48 @@
       article.appendChild(noteBlock);
     }
     article.appendChild(asked);
-    recordThread.appendChild(article);
-    article.scrollIntoView({ block: "nearest" });
+    return article;
+  }
+
+  function showRecordDetail(record) {
+    recordThread.replaceChildren();
+    if (!record) return;
+    recordThread.appendChild(showRecord(record));
+  }
+
+  function renderRecordLog() {
+    recordLog.replaceChildren();
+    recordHead.hidden = !records.length;
+    records.forEach(function (record, index) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "log-row record-row";
+      button.setAttribute("aria-pressed", index === recordSelected ? "true" : "false");
+      var kind = document.createElement("span");
+      var prompt = document.createElement("span");
+      var result = document.createElement("span");
+      kind.className = "kind";
+      kind.textContent = record.noun || "row";
+      prompt.textContent = record.prompt || record.headline || "";
+      result.textContent = record.recorded ? "recorded" : "not recorded";
+      result.className = "result " + recordTone(record.recorded);
+      button.appendChild(kind);
+      button.appendChild(prompt);
+      button.appendChild(result);
+      button.addEventListener("click", function () {
+        recordSelected = index;
+        renderRecordLog();
+      });
+      recordLog.appendChild(button);
+    });
+    recordResults.hidden = !records.length;
+    showRecordDetail(records[recordSelected]);
+  }
+
+  function rememberRecord(record) {
+    records.unshift(record);
+    recordSelected = 0;
+    renderRecordLog();
   }
 
   function recordConnectors() {
@@ -777,7 +878,7 @@
     }).then(function (result) {
       setRecordBusy(false);
       if (!result.ok) {
-        showRecord({
+        rememberRecord({
           prompt: prompt,
           headline: "Nothing was written",
           recorded: false,
@@ -788,10 +889,10 @@
         });
         return;
       }
-      showRecord(result.body);
+      rememberRecord(result.body);
     }).catch(function (error) {
       setRecordBusy(false);
-      showRecord({
+      rememberRecord({
         prompt: prompt,
         headline: "Nothing was written",
         recorded: false,

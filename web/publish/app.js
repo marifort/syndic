@@ -166,7 +166,10 @@
       }));
     });
     var editor = el("div", { class: "sheet" });
-    panel.appendChild(el("div", { class: "layout" }, [list, editor]));
+    panel.appendChild(el("div", { class: "layout" }, [
+      group("Connectors", [list]),
+      group("Connector", [editor])
+    ]));
     if (!connectorData) {
       editor.appendChild(el("p", { class: "quiet", text: "Choose a connector, or start a new one. ./scripts/add_model.sh writes the table, the Vault role, and a first file, then stops." }));
       return;
@@ -222,7 +225,10 @@
       editor.appendChild(ruleMenu());
       editor.appendChild(ruleForm());
     }
-    panels.rules.replaceChildren(el("div", { class: "layout" }, [list, editor]));
+    panels.rules.replaceChildren(el("div", { class: "layout" }, [
+      group("Rules", [list]),
+      group("Rule", [editor])
+    ]));
   }
 
   function ruleMenu() {
@@ -742,7 +748,7 @@
     sheet.appendChild(el("p", { class: "meta", text: draft
       ? (draft.status === "pending_review" ? "In review. Publish writes the submitted list, then the ask screen can offer those people." : "Draft. The ask screen is unchanged.")
       : "Showing policy/users.yaml." }));
-    panels.users.replaceChildren(sheet);
+    panels.users.replaceChildren(group("Users", [sheet]));
   }
 
   function userBody() {
@@ -795,7 +801,10 @@
     catalog.expectations.forEach(function (line) {
       expectations.appendChild(el("li", { text: line }));
     });
-    panels.tuples.replaceChildren(sheet, el("p", { class: "kicker block", text: "Assertions a publish has to pass" }), expectations);
+    panels.tuples.replaceChildren(
+      group("Tuples", [sheet]),
+      group("Assertions a publish has to pass", [expectations])
+    );
   }
 
   function tupleBody() {
@@ -828,7 +837,7 @@
     sheet.appendChild(el("p", { class: "meta", text: modelDirty
       ? "Unsaved. Check and Use on next start read the saved proposal."
       : "A saved proposal is model/proposed.json. Use on next start writes model/authorization-model.json after the assertions pass." }));
-    panels.model.replaceChildren(sheet);
+    panels.model.replaceChildren(group("Model", [sheet]));
   }
 
   function saveModel() {
@@ -1029,6 +1038,12 @@
     select.disabled = !enabled;
     select.addEventListener("change", function () { onchange(select.value); });
     return select;
+  }
+
+  function group(title, children) {
+    return el("section", { class: "group" }, [
+      el("h2", { text: title })
+    ].concat(children || []));
   }
 
   function el(tag, attrs, children) {
