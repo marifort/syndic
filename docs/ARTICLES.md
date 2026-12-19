@@ -159,7 +159,7 @@ Cover: [header-two-names.jpg](./headers/header-two-names.jpg)
 
 This is the first follow to [the main article](#password). The main article says the call starts only when both the person and the program are allowed. This article is those two proofs, and the two relationships OpenFGA has to find before Syndic will issue a token.
 
-Alice asking is one fact. The program calling for her is another. Three products keep those facts apart. The company's **identity provider** signs the person's assertion. In the lab a shared HMAC key stands in for Okta, Azure AD, or the login you already run. A verifier for that real issuer is not in this tree. **SPIRE** names the running program with a **SPIFFE ID**, a name the program can prove. **OpenFGA** stores who, through which program, may use which tool. **Syndic** asks OpenFGA, and only then issues a token.
+Alice asking is one fact. The program calling for her is another. Three products keep those facts apart. The company's **identity provider** signs the person's assertion. In the lab a shared HMAC key stands in for the issuer you already run. When `IDP_ISSUER` is set, the gateway checks that issuer, the audience, the expiry, and the signature against the issuer's keys, and it refuses `alg: none` and HMAC. This laptop has not run that check against Okta or Entra. **SPIRE** names the running program with a **SPIFFE ID**, a name the program can prove. **OpenFGA** stores who, through which program, may use which tool. **Syndic** asks OpenFGA, and only then issues a token.
 
 ```mermaid
 flowchart TD
@@ -179,7 +179,7 @@ flowchart TD
   other --> noOther
 ```
 
-The assertion has to carry `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. The agent's SPIFFE JWT uses that same audience. It is the audience of the front door. In the lab SPIRE names the demo screen `spiffe://syndic.example/workload/ap-agent` and the gateway `spiffe://syndic.example/workload/pay-gateway`. A customer can use the same idea with a Kubernetes service account. The gateway still receives a SPIFFE ID and checks it. How those two programs share one image is [One image](#image).
+The assertion has to carry `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. The agent's SPIFFE JWT uses that same audience. It is the audience of the front door. In the lab SPIRE names the demo screen `spiffe://syndic.example/workload/ap-agent` and the gateway `spiffe://syndic.example/workload/pay-gateway`. A customer can also present a projected Kubernetes service-account token. `WORKLOAD_ISSUER` is that cluster's issuer, the subject is `system:serviceaccount:<namespace>:<name>`, and HMAC and `alg: none` are refused. The gateway's own login to Vault stays a SPIFFE JWT. A token that is neither of those two is refused. How those programs share one image is [One image](#image).
 
 OpenFGA stores relationships, not invoices. There is no tuple that says "Alice may call `match_invoice`." Membership computes it. A person is a `member` of a group. That group is an `allowed_group` on the tool. The program has its own `executor` tuple on the same tool. Both have to be there. A corpus works the same way: `reader_group` for people, `reader_agent` for the program. The types are `user`, `agent`, `group`, `tool`, and `corpus`.
 
@@ -359,7 +359,7 @@ Inside the image the tree is small. `/opt/app/gateway` is the gateway, the Rules
 
 You keep the services in the right-hand group. Fill `conf/real/gateway.env` with the ones you already run. `conf/demo/` is the laptop those names replace. The database password is not one of those names. Vault mints it for one read, which is the main article. SPIRE, OpenFGA, the assertion, and the token are [the first follow](#two-names). The model stays yours to call. The gateway never calls it.
 
-Three fittings are not in this tree. A verifier for your real identity provider: the image checks a shared HMAC secret. A real login on the Rules screen: the lab's person menu chooses the clerk, the controller, the directory editor, or the auditor. The controller and the directory editor are menu ids. The auditor is also `user:auditor`, because Decisions is a real call. A signed audit file: the gateway appends a JSON line, and that line is the record [the question article](#question) lists. The lab's Vault, SPIRE, and OpenFGA are reference copies, including a Vault root token that exists only for the laptop.
+The issuer check is in this tree. Set `IDP_ISSUER` and leave the HMAC key unset. The lab still uses the HMAC key so the demo page can sign Alice's assertion. Two fittings are not in this tree. A login on the Rules screen: the person menu chooses the clerk, the controller, the directory editor, or the auditor. The controller and the directory editor are menu ids. The auditor is also `user:auditor`, because Decisions is a real call. A signed audit file: the gateway appends a JSON line, and that line is the record [the question article](#question) lists. Nothing in the image signs that line. The lab's Vault, SPIRE, and OpenFGA are reference copies, including a Vault root token that exists only for the laptop. What the image does today, and what a customer's services still have to replace, is [Where this stands](./PRODUCT.md#where-this-stands).
 
 The public repository is Apache License 2.0.
 

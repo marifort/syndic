@@ -46,7 +46,7 @@ it can read 3 invoices and see 7 tables. Superuser: yes
 the login does not expire, and the database sees no person behind it
 Now look inside that container the way a reviewer, or an attacker, would:
 scanned    environment (8 variables) and 128 files under /opt /home /root /tmp /var/tmp /etc /run /srv /usr/local/etc
-checked    4 known secret values, credential-like names, private keys, .env and .pgpass files
+checked    3 known secret values, credential-like names, private keys, .env and .pgpass files
 found      /opt/legacy/.env contains a known secret value
 found      /opt/legacy/.env is a credentials file by name
 RESULT scan found 2
@@ -159,12 +159,12 @@ A small model can make up arguments. In an earlier run it sent `"invoice_id": nu
 
 ```
 scanned    environment (12 variables) and 126 files under /opt /home /root /tmp /var/tmp /etc /run /srv /usr/local/etc
-checked    4 known secret values, credential-like names, private keys, .env and .pgpass files
+checked    3 known secret values, credential-like names, private keys, .env and .pgpass files
 found      nothing
 RESULT scan clean
 ```
 
-The scan runs inside the agent's own container, after everything above. It looks for the lab's four secret values (the two HMAC keys, the database password, the Vault database account password) by value. It also looks for credential-like environment variable names, private keys, `.env` and `.pgpass` files, and lines that look like `password=...` in config files. The numbers vary a little by machine.
+The scan runs inside the agent's own container, after everything above. It looks for the lab's secret values (the HMAC key for the person's assertion, the database password, the Vault database account password) by value. It also looks for credential-like environment variable names, private keys, `.env` and `.pgpass` files, and lines that look like `password=...` in config files. The numbers vary a little by machine.
 
 The last lines of the run show the gate's own audit file: the decision for Alice and the refusal for Bob.
 
@@ -173,18 +173,18 @@ The last lines of the run show the gate's own audit file: the decision for Alice
 Read this before you quote the result.
 
 1. **A scan is not a proof.** It checks the environment and files this user can read in this container. It cannot see process memory, other containers, or what SPIRE would hand out on request. The agent holds a two-minute workload token and, for the length of the call, the person's token. That is the design, and it is why they expire.
-2. **The gateway holds keys.** In the lab, `conf/demo/gateway.env` holds two shared HMAC keys (`IDP_JWT_SECRET`, `OBO_JWT_SECRET`), and `scripts/setup_vault.sh` uses the Vault dev root token `root`. The claim is about the agent, not the whole system. A real deployment replaces the shared keys with the identity provider's asymmetric keys. That work is planned and is not in this example.
+2. **The gateway holds keys.** In the lab, `conf/demo/gateway.env` holds the HMAC key for the person's assertion (`IDP_JWT_SECRET`), and `scripts/setup_vault.sh` uses the Vault dev root token `root`. This example still mints the person with that HMAC key. The gateway signs the delegated token with a key only it holds. `GET /oauth/jwks` is the public key. The claim is about the agent, not the whole system. A deployment sets `IDP_ISSUER` and leaves the HMAC key unset. A separate laptop run exchanged an RS256 token against keys served inside the gateway container. That run was not Okta and it was not Entra.
 3. **A refusal that is not a decision about a known person has an empty field.** For a forged person token the audit line has no subject. For an unregistered workload it has no actor. That is deliberate: the log does not record a name it could not verify. A reviewer who wants the claimed name will not find it.
 4. **The lab screen is not this agent.** The demo page on port 8787 holds the signing key and takes the person from a menu. It exists to show the rules. This example's agent does not behave like that page.
-5. **No load or failure tests.** The example runs one question at a time. It says nothing about what happens at volume, or when Vault or OpenFGA is down.
+5. **This run does not turn Vault or OpenFGA off.** The example runs one question at a time. It says nothing about volume. When either service does not answer, the gateway refuses the call and writes that refusal on the audit line. `python -m gateway check` prints the same refusal. This script does not stop those services.
 
 ## Lab stand-ins
 
 | Piece | In this example | In a real deployment |
 |---|---|---|
-| Person's token | `agent/mint_person_token.py`, run once in its own container (`idp` in `compose.yml`). It signs with the lab's shared key and prints one token | The identity provider signs it. The gateway checks it against the provider's published keys |
+| Person's token | `agent/mint_person_token.py`, run once in its own container (`idp` in `compose.yml`). It signs with the lab's shared key and prints one token | The identity provider signs it. Set `IDP_ISSUER`. The gateway checks issuer, audience, expiry, and signature. HMAC and `alg: none` are refused |
 | Choosing the person | `run.sh` picks Alice and Bob by name | The person logs in. The agent receives their token |
-| Workload identity | A real SPIRE server and agent, registered by Unix uid in `scripts/bootstrap.sh` | Your SPIRE, with your own selectors (Kubernetes, and so on) |
+| Workload identity | A real SPIRE server and agent, registered by Unix uid in `scripts/bootstrap.sh` | A SPIFFE JWT, or a projected Kubernetes service-account token with `WORKLOAD_ISSUER` set |
 | Database login | A real Vault database role, created and revoked per query | Your Vault and your database |
 | The "legacy" agent | A script reading the lab database login from `.env` | Your current agent, if it has this problem |
 

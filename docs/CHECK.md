@@ -5,12 +5,27 @@
 The lab run looks like this:
 
 ```text
-minted ap-invoice-match and revoked
-minted ap-receipt-match and revoked
-minted ap-invoice-record and revoked
+minted ap-invoice-match and revoked, query ran, stamped alice, absent from pg_roles
+minted ap-product-match and revoked, query ran, stamped alice, absent from pg_roles
+minted ap-receipt-match and revoked, query ran, stamped alice, absent from pg_roles
+minted ap-vehicle-match and revoked, query ran, stamped alice, absent from pg_roles
+minted ap-invoice-record and revoked, query ran, stamped alice, absent from pg_roles
+minted ap-product-record and revoked, query ran, stamped alice, absent from pg_roles
+minted ap-vehicle-record and revoked, query ran, stamped alice, absent from pg_roles
 warn: ap.pay reason 'invoice has no purchase order' is not produced by any fixture
 check ok
 ```
+
+That list is this repository on 18 Dec 2026. Each published connector contributes its match role. Each connector that has a write contributes that role too. A tree without the product and vehicle rules prints the invoice and receipt lines only.
+
+When Vault or OpenFGA does not answer, the line is a refusal and the command exits 1:
+
+```text
+refuse: Vault is unavailable. The call is refused. The refusal is written to the audit line.
+check failed
+```
+
+The same sentence, with OpenFGA in place of Vault, is the refusal when OpenFGA does not answer. The gateway writes that refusal on the audit line of the question that was refused. `GET /health` stays up. It does not call either service.
 
 `check ok` means nothing was refused. Warnings are printed and the command still exits 0. `check failed` means at least one line begins with `refuse:`, and the command exits 1. A refusal does not change the published rules, the tuple file, or the OpenFGA store.
 
@@ -49,7 +64,7 @@ The name on the line is the Vault role. The generated Postgres user is not print
 
 Revoked means that login was removed before the next line.
 
-Vault runs the role's revocation statements: it takes the grant back and drops the Postgres user. The password is gone. The check prints `minted <role> and revoked` only after that drop succeeds. If the query fails, the check still revokes, and the line is a refusal instead of `minted … and revoked`. If the revoke itself fails, the line is `refuse: Vault role <role> was minted and the revoke failed`. The login then lives until the two-minute lifetime.
+Vault runs the role's revocation statements: it takes the grant back and drops the Postgres user. The password is gone. The check then mints a second login for the same role and reads `pg_roles`. The line `minted <role> and revoked, query ran, stamped <person>, absent from pg_roles` is printed only after the query has run, the session name matches the person, the revoke has succeeded, and that first login is gone from `pg_roles`. The person is `ledger.person`, or `alice` when the field is omitted. If the query fails, the check still revokes, and the line is a refusal instead of that sentence. If the revoke itself fails, the line is `refuse: Vault role <role> was minted and the revoke failed`. The login then lives until the two-minute lifetime. If the role is still in `pg_roles`, the line is `refuse: Vault role <role> is still in pg_roles after revoke`.
 
 A real question uses the same order. The gateway mints the role, reads or writes the one row, revokes the role, and only then builds the answer the agent sees. The answer has no password, no role name, and no lease id. The check is that order, run on purpose, with no question and no model.
 
@@ -153,6 +168,7 @@ The match roles are not fields. They live on the connectors: `ap-invoice-match` 
 | `host` | `postgres` | Where the minted login connects |
 | `port` | `5432` | The Postgres port inside the lab network. It is not published on the host |
 | `database` | `payables` | The database name |
+| `person` | `alice` | The name stamped on the session for the probe. The check reads it back. A pass says `stamped` and this name |
 
 The password is the one Vault just minted. The check does not use the database password from the environment.
 

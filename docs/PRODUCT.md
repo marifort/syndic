@@ -151,12 +151,58 @@ This repository is licensed under the Apache License, Version 2.0. That grant co
 
 The proofs the access team signs off are in the gateway: who asked, which program called, which rule version ran, and that the password was gone before the answer came back. That code stays open so they can read it. [Replacing the lab](#replacing-the-lab) is what a customer's own services take the place of, and which of those replacements are a change in the gateway.
 
+## Where this stands
+
+This is the state of the image on 18 Dec 2026, after `./scripts/review/all.sh` on the lab. [Demo](./DEMO.md#review) is that script. [Check](./CHECK.md) is the operator command it runs.
+
+### What is in the image
+
+Four checks are in the gateway. The lab still has the stand-ins beside them.
+
+The person's token has two paths. The lab signs it with `IDP_JWT_SECRET`. The token needs `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. When `IDP_ISSUER` is set, the gateway checks the issuer, the audience, the expiry, and the signature against a cached JWKS. An unknown key id is fetched once. `alg: none` is refused. HMAC is refused on that path, including when the lab secret is still set. `idtyp` `app` is refused. A verified issuer token with no `idtyp` is treated as a person when `sub` and `groups` are present. A `groups` claim that is one string is read as a list of one. `sub` is 1 to 64 characters from letters, digits, `.`, `_`, and `-`. `python -m gateway check` refuses to pass when `IDP_ISSUER` and `IDP_JWT_SECRET` are both set.
+
+The program's token has two paths. The lab token is a SPIFFE JWT, checked with the keys at `JWKS_PATH`, audience `GATEWAY_AUDIENCE`, in `TRUST_DOMAIN`. A projected Kubernetes service-account token is accepted beside it when `WORKLOAD_ISSUER` is set. The keys come from `WORKLOAD_JWKS_URL` or `WORKLOAD_JWKS_PATH`. The subject has to be `system:serviceaccount:<namespace>:<name>`. The audience is `GATEWAY_AUDIENCE`. HMAC and `alg: none` are refused. OpenFGA's agent name is the service-account name after the last colon, so `system:serviceaccount:ap:ap-agent` is `agent:ap-agent`. The gateway's own login to Vault stays a SPIFFE JWT. A JWT that is neither a SPIFFE JWT nor that service-account token is refused.
+
+The exchanged token is signed by a key only the gateway holds. The first start writes `/opt/app/state/obo-private.pem`, mode `0600`. `GET /oauth/jwks` publishes the public key, `kid` `syndic-obo`, `alg` `RS256`. HMAC and `alg: none` are not accepted as that token. A gateway-signed token presented again as the person's assertion is refused as already exchanged. There is no `OBO_JWT_SECRET`.
+
+When Vault or OpenFGA does not answer, the call is refused. The audit line has `decision` `block`, `vault_login` false, and no lease id. The reason is `Vault is unavailable. The call is refused.` or `OpenFGA is unavailable. The call is refused.` A role that was already minted is revoked before that line is written. A revoke that itself fails is a hop on the same line. `GET /health` stays up and does not call either service. `python -m gateway check` prints the same sentence, then `The refusal is written to the audit line.`, then `check failed`.
+
+A passing check mints each role a published connector names, and each write role, runs that role's query, stamps the session with the person in the check config, revokes the login, mints a second login of the same role, and reads `pg_roles`. The success line is `minted <role> and revoked, query ran, stamped <person>, absent from pg_roles`. On this lab the person was `alice`, and the roles were `ap-invoice-match`, `ap-product-match`, `ap-receipt-match`, `ap-vehicle-match`, `ap-invoice-record`, `ap-product-record`, and `ap-vehicle-record`. The warning that `ap.pay` can give `invoice has no purchase order`, and no fixture produces it, stayed a warning. The last line was `check ok`.
+
+The same run asked as Alice on the lab HMAC path and got `Pay invoice 4411`. It then pointed the check at a closed port. Vault's refusal and OpenFGA's refusal each ended `check failed`. It then served a JWKS inside the gateway container, exchanged an RS256 token for Alice, refused an HMAC token and an `alg: none` token while that issuer was set, and put the lab HMAC path back. Alice's question passed again. That issuer was a key generated for the run. It was not Okta and it was not Entra.
+
+Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. The hosted workflow has not run. This laptop ran the same two jobs.
+
+### What is not done
+
+The issuer path has not been run against a customer's identity provider. Okta has not been tested. Entra has not been tested. The service-account token has been checked in the unit tests. It has not been presented by a Kubernetes cluster. The gateway's Vault login has not been moved off SPIFFE.
+
+The audit file at `AUDIT_PATH` is still an unsigned JSON line. Nothing in this image signs that write, and no line holds a hash of the line before it. A person who can write the file can change it.
+
+One Vault login per call has not been timed under load. The fit is a question where the reviewer cares more about the dying credential than about how many questions a minute the gateway can answer.
+
+The person menu on the lab is still how the controller, the directory editor, and the auditor are chosen. A login in front of the Rules process is not in this image. The Rules process still trusts the `person` field in the request.
+
+The review script's issuer, the closed-port check, and the Alice question were this laptop's compose stack. They were not a customer's SPIRE, Vault, OpenFGA, or ledger.
+
+### What to do next
+
+1. Push the branch. The hosted workflow then runs the thirteen tests and the image build.
+2. On the customer's issuer, set `IDP_ISSUER` and `IDP_JWKS_URL` or leave the JWKS URL unset so the gateway reads the discovery document. Leave `IDP_JWT_SECRET` unset. Exchange one person token, then run `python -m gateway check` on their Vault and their ledger. A pass stamps their person and shows the role absent from `pg_roles`.
+3. When their agent is a Kubernetes service account, set `WORKLOAD_ISSUER` and the JWKS, and run one question. The gateway's own Vault login stays a SPIFFE JWT until that login is changed on purpose.
+4. Run `examples/zero-secret-mcp/run.sh` against that same issuer, Vault, and ledger. The example as it ships still mints the person with the lab HMAC key.
+5. Leave signing of the gateway's own audit write for a later change in this image. Until then the file is plain JSON, and the place it is shipped to is the customer's.
+
+### What not to add for the pilot
+
+The pilot is one published rule, one connector, and one table. A second tool, a registry of tools, and another policy language are not the next change. The rule language stays `eq`, `present`, `lte`, `gte`, `in`, and `expr`, with fixtures that have to pass before a publish. The model still does not set `payable`.
+
 ## What has to be there before a question
 
 | Service | What Syndic uses it for |
 |---------|-------------------------|
-| Identity provider | Signs the person's assertion. The gateway requires `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user` |
-| Workload identity | Names the program. The agent and the gateway each have a SPIFFE ID. The gateway verifies the agent's JWT and fetches its own |
+| Identity provider | Signs the person's assertion. The lab token is HMAC and needs `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. When `IDP_ISSUER` is set, the gateway checks the issuer, the audience, the expiry, and the signature against a cached JWKS. `alg: none` and HMAC are refused. `idtyp` `app` is refused. A token with no `idtyp` is a person when `sub` and `groups` are present |
+| Workload identity | Names the program. The lab token is a SPIFFE JWT. A projected Kubernetes service-account token is accepted beside it when `WORKLOAD_ISSUER` is set. The gateway fetches its own SPIFFE JWT for Vault |
 | OpenFGA | Decides whether this person, through this agent, may enter, call a tool, or read a corpus |
 | Vault | Logs in as the gateway's workload identity. The connector's role can read that one query, or insert one invoice. The gateway revokes the role before the tool result is built |
 | Ledger | The tables the connector's `SELECT` reads. The caller sends a filter on the identifying columns, not SQL. The gateway evaluates the rule once per row that filter returns |
@@ -263,6 +309,14 @@ A refusal carries `decision` block, the reason, and `vault_login` false. Bob's r
 `list_decisions` returns those lines to a caller OpenFGA allows on `tool:decision-log`. It strips `lease_id` if one was recorded on an error. The auditor's source is the gateway file. The ask screen in the lab keeps a second file, `decisions.jsonl`, which is that page's own copy of each question.
 
 The result the agent shows has `on_behalf_of` set to the person, and `db_application_name` set to the name Postgres read back from the session. Vault does not supply either field.
+
+## When Vault or OpenFGA is down
+
+`GET /health` answers when the process is up. It does not call Vault or OpenFGA.
+
+A question does. If OpenFGA does not answer, the exchange or the tool is refused. If Vault does not answer, the tool is refused, and a role that was already minted is revoked before the refusal is written. The gateway does not build a result. The audit line has `decision` `block` and the reason `OpenFGA is unavailable. The call is refused.` or `Vault is unavailable. The call is refused.`
+
+`python -m gateway check` prints that same refusal, then `The refusal is written to the audit line.`, and exits 1. A pass mints each role, runs that role's query, stamps the session with the person named in the check config, revokes the role, and requires the role to be absent from `pg_roles`.
 
 ## The rule
 
@@ -384,8 +438,14 @@ The gateway process reads these variables. The lab compose file sets them. A cus
 | `FGA_STORE_ID` | The store `install` created |
 | `FGA_MODEL_ID` | The model written into that store |
 | `PGHOST`, `PGPORT`, `PGDATABASE` | The ledger the minted role connects to. The username and password come from Vault for that one read |
-| `IDP_JWT_SECRET` | The HMAC key for the person's assertion. The lab uses this key. [Replacing the lab](#replacing-the-lab) is when their issuer takes its place |
-| `OBO_JWT_SECRET` | The HMAC key for the token the gateway mints. The tools accept only a token signed with this key |
+| `IDP_JWT_SECRET` | The HMAC key for the person's assertion. The lab uses this key. Leave it unset when `IDP_ISSUER` is set. HMAC is refused on that path |
+| `IDP_ISSUER` | The issuer of the person's token. Unset in the lab. The gateway checks issuer, audience, expiry, and signature |
+| `IDP_JWKS_URL` | The issuer's JWKS or its discovery document. Unset, the gateway uses `{IDP_ISSUER}/.well-known/openid-configuration` and caches the keys |
+| `IDP_AUDIENCE` | Audience required on the person's token. Unset, this is `GATEWAY_AUDIENCE` |
+| `OBO_KEY_PATH` | The private key that signs the exchanged token. Unset, the first start writes `/opt/app/state/obo-private.pem`. `GET /oauth/jwks` publishes the public key. The tools accept only a token signed with this key |
+| `WORKLOAD_ISSUER` | Issuer of a projected Kubernetes service-account token. Unset, only a SPIFFE JWT is accepted |
+| `WORKLOAD_JWKS_URL` | JWKS, or a discovery document, for that issuer |
+| `WORKLOAD_JWKS_PATH` | A JWKS file for that issuer, when the keys are not fetched |
 | `SPIRE_SOCKET` | The workload API the process uses to fetch a JWT-SVID |
 | `JWKS_PATH` | SPIRE's JWT public keys. The gateway uses them to verify the agent's workload JWT |
 | `RULES_DIR` | The directory of YAML rules. The image default is `/opt/app/rules` |
@@ -437,7 +497,9 @@ A customer keeps the two product commands: the gateway, and the policy process f
 
 **Their agent takes the demo page's calls.** The page stays in the image so the questions can be shown. Their program obtains a workload JWT and a person assertion, then calls `POST /oauth/token` with audience `syndic`. It calls the tools with the exchanged token and the same workload JWT. It calls their model with the question and the tool results. The exchanged token and the workload JWT stay in the agent. `policy/users.yaml` is the demo page's menu, so their agent does not read it. Their auditor's program calls `list_decisions`. The Decisions tab is the lab's copy of that call. Their SPIRE does not have to use uid 1001. The next paragraph is that proof.
 
-**Their workload identity replaces the uid entries.** The gateway fetches its own JWT from `SPIRE_SOCKET` and verifies the agent's JWT with the keys at `JWKS_PATH`. The agent's subject has to be a SPIFFE ID in `TRUST_DOMAIN`. The lab registers that ID from a Unix uid. Their SPIRE agent registers the same kind of ID for their agent and for the gateway. Vault's login role allows `GATEWAY_SPIFFE_ID` at audience `VAULT_AUDIENCE`. That is their SPIRE configuration and these variables. The gateway's check stays as it is.
+**Their workload identity replaces the uid entries.** The gateway fetches its own JWT from `SPIRE_SOCKET` and verifies the agent's SPIFFE JWT with the keys at `JWKS_PATH`. The agent's subject has to be a SPIFFE ID in `TRUST_DOMAIN`. The lab registers that ID from a Unix uid. Their SPIRE agent registers the same kind of ID for their agent and for the gateway. Vault's login role allows `GATEWAY_SPIFFE_ID` at audience `VAULT_AUDIENCE`.
+
+A projected Kubernetes service-account token is accepted beside that SPIFFE JWT. `WORKLOAD_ISSUER` is the cluster issuer. `WORKLOAD_JWKS_URL` or `WORKLOAD_JWKS_PATH` is its keys. The subject is `system:serviceaccount:<namespace>:<name>`, the audience is `GATEWAY_AUDIENCE`, and the signature is checked. HMAC and `alg: none` are refused. The OpenFGA agent is the service account name. The gateway's own login to Vault stays a SPIFFE JWT.
 
 **Their Vault replaces the dev server.** `VAULT_ADDR` points at it. They create the database roles the connectors already name: `ap-invoice-match` and `ap-receipt-match` for the two reads, and `ap-invoice-record` for the insert, or the name in `VAULT_RECORD_ROLE`. A match role can select the tables that connector lists. The record role can insert one invoice and read vendors and purchase orders. Login is the gateway's workload JWT. The revoke policy covers the lease that login minted. The root token and host port 8211 stay on the laptop.
 
@@ -445,9 +507,9 @@ A customer keeps the two product commands: the gateway, and the policy process f
 
 **Their OpenFGA replaces the sqlite file.** `FGA_API_URL`, `FGA_STORE_ID`, and `FGA_MODEL_ID` name the store. The first load writes `model/authorization-model.json` and their tuples. `install` is that load. Their own tooling can write the same model and the same tuples, then set the two ids on the gateway. After that load, the gateway only calls check. A later model is a new model id on a gateway process that was started with that id. The Model tab copies a passing proposal onto `model/authorization-model.json` for the next install. Restarting the gateway does not read a new id.
 
-**Their directory replaces the Users tab and the Tuples tab.** The store is the authority. The relations are `member`, `allowed_group`, `executor`, `reader_group`, and `reader_agent`. Their joiner writes those tuples. The two tabs are the lab's editor for the same store. A publish from either tab runs the reference checks first, on a throwaway store, and those checks require Alice, Bob, the auditor, the AP agent, and the notes bot to keep the same allow and the same deny. A list that flips one of them is refused. Their directory does not go through that editor, so those five names are the lab's regression and the acceptance questions. They are not their production directory. The five types in the model stay: `user`, `agent`, `group`, `tool`, and `corpus`.
+**Their directory replaces the Users tab and the Tuples tab.** The store is the authority. The relations are `member`, `allowed_group`, `executor`, `reader_group`, and `reader_agent`. Their directory writes those tuples. The two tabs are the lab's editor for the same store. A publish from either tab runs the reference checks first, on a throwaway store, and those checks require Alice, Bob, the auditor, the AP agent, and the notes bot to keep the same allow and the same deny. A list that flips one of them is refused. Their directory does not go through that editor, so those five names are the lab's regression and the acceptance questions. They are not their production directory. The five types in the model stay: `user`, `agent`, `group`, `tool`, and `corpus`.
 
-**Their identity provider replaces the shared HMAC in two steps.** The gateway checks the person's assertion as HMAC-SHA256 with `IDP_JWT_SECRET`. The claims it requires are `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. It does not fetch an issuer's keys. The image as it is supports the first step: their login, inside their agent or a broker they run, produces that assertion, and the gateway still checks the HMAC. The second step is a verifier in the gateway that checks their issuer, and then the shared secret goes away. That verifier is not in this image. OpenFGA still decides the tool from the person id and the agent. The group string has to be on the assertion. Membership in the store is what allows the call.
+**Their identity provider replaces the shared HMAC.** The lab still checks the person's assertion as HMAC-SHA256 with `IDP_JWT_SECRET`. That token needs `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. A deployment sets `IDP_ISSUER`. The gateway then checks the issuer, the audience, the expiry, and the signature against the issuer's JWKS, which it caches and refreshes when a key id is unknown. `alg: none` is refused. HMAC is refused on that path, so `IDP_JWT_SECRET` stays unset. `sub` is the person id the directory uses. The group list has to be on the token. `idtyp` `app` is refused. OpenFGA still decides the tool from the person id and the agent.
 
 **Their login replaces the person menu.** The menu on port 8787 chooses the clerk, Bob, the controller, the directory editor, or the auditor, and it creates no password. Their identity provider, in front of the policy process, is that choice. A controller may draft and submit. An auditor may publish a submitted rule and may read the decision log. A directory editor may publish users, tuples, and a model proposal. The Rules tab, the fixtures, the version, and the reload stay. The Users, Tuples, and Model tabs leave once the directory and the model pipeline are theirs. That login is not in this image. Until it is, the menu is how the lab chooses the editor, and each person sees only their own screens.
 

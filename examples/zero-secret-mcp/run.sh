@@ -43,8 +43,9 @@ trap 'dc rm -sf agent legacy idp >/dev/null 2>&1 || true' EXIT
 
 # The values the lab holds as secrets. The scan looks for these by value.
 # They are passed on standard input and are not stored in either container.
+# The exchanged token is signed by the gateway key. That key is not one of these values.
 secret_values() {
-  sed -n 's/^IDP_JWT_SECRET=//p;s/^OBO_JWT_SECRET=//p' conf/demo/gateway.env
+  sed -n 's/^IDP_JWT_SECRET=//p' conf/demo/gateway.env
   sed -n 's/^ *POSTGRES_PASSWORD: *//p' docker-compose.yml
   sed -n 's/^ *password=//p' scripts/setup_vault.sh | tr -d ' \\'
 }

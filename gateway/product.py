@@ -8,7 +8,7 @@ import os
 
 from gateway.connectors import all_connectors, connector_for
 
-SECRETS = {"IDP_JWT_SECRET", "OBO_JWT_SECRET"}
+SECRETS = {"IDP_JWT_SECRET"}
 
 # name, what it is for, required, default when the environment does not set it
 PARAMETERS = [
@@ -19,8 +19,14 @@ PARAMETERS = [
     ("PGHOST", "Ledger host. The password comes from Vault for that read.", True, "postgres"),
     ("PGPORT", "Ledger port.", True, "5432"),
     ("PGDATABASE", "Ledger database.", True, "payables"),
-    ("IDP_JWT_SECRET", "Key that verifies the person's assertion.", True, ""),
-    ("OBO_JWT_SECRET", "Key that signs the exchanged token.", True, ""),
+    ("IDP_JWT_SECRET", "HMAC key for the lab person assertion. Unset when IDP_ISSUER is set.", False, ""),
+    ("IDP_ISSUER", "Issuer of the person's token. The lab leaves this unset.", False, ""),
+    ("IDP_JWKS_URL", "Issuer JWKS, or the discovery document. Unset, the issuer's discovery URL is used.", False, ""),
+    ("IDP_AUDIENCE", "Audience required on the person's token. Unset, this is GATEWAY_AUDIENCE.", False, "pay-gateway"),
+    ("OBO_KEY_PATH", "Private key that signs the exchanged token. The public key is GET /oauth/jwks.", False, "/opt/app/state/obo-private.pem"),
+    ("WORKLOAD_ISSUER", "Issuer of a projected Kubernetes service-account token.", False, ""),
+    ("WORKLOAD_JWKS_URL", "JWKS for that service-account issuer.", False, ""),
+    ("WORKLOAD_JWKS_PATH", "JWKS file for that service-account issuer.", False, ""),
     ("SPIRE_SOCKET", "Workload API socket for the gateway's own JWT.", True, "/opt/spire/sockets/agent/api.sock"),
     ("JWKS_PATH", "SPIRE public keys that verify the agent's JWT.", True, "/opt/app/state/jwks.json"),
     ("RULES_DIR", "Directory of published YAML rules.", True, "/opt/app/rules"),

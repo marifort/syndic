@@ -5,9 +5,14 @@ import json
 import os
 from urllib import error, request
 
+from gateway.failclosed import FGA_DOWN
 
-def agent_object(spiffe_id: str) -> str:
-    name = spiffe_id.rstrip("/").split("/")[-1]
+
+def agent_object(workload_id: str) -> str:
+    """The OpenFGA agent. A SPIFFE id uses its last path segment. A service account uses its name."""
+    if workload_id.startswith("system:serviceaccount:"):
+        return f"agent:{workload_id.rsplit(':', 1)[-1]}"
+    name = workload_id.rstrip("/").split("/")[-1]
     return f"agent:{name}"
 
 
@@ -117,8 +122,10 @@ def check(user: str, relation: str, obj: str) -> tuple[bool, str | None]:
         with request.urlopen(req, timeout=5) as resp:
             doc = json.loads(resp.read().decode())
     except error.HTTPError as exc:
+        if exc.code in {502, 503, 504}:
+            return False, FGA_DOWN
         detail = exc.read().decode(errors="replace")[:240]
         return False, f"OpenFGA check failed: {detail}"
-    except error.URLError as exc:
-        return False, f"OpenFGA check failed: {exc}"
+    except (error.URLError, TimeoutError):
+        return False, FGA_DOWN
     return bool(doc.get("allowed")), None

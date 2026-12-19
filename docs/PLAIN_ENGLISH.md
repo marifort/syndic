@@ -1,6 +1,6 @@
 # Plain English
 
-Alice asks a question. The screen answers with a verdict, the ledger row, and the clause from the published rule she selected. The model writes the explanation under that. This page is that call, including what the caller sends and what comes back. A rule change on the Rules tab is the product. A person, a tuple list, and a model proposal are the lab editors on the same port. How a customer's own services replace the lab is in [Product](./PRODUCT.md#replacing-the-lab). The product itself is in [Product](./PRODUCT.md). Each question is in [Use cases](./USE_CASES.md). The commands are in [Demo](./DEMO.md). The lines a run prints are in [Step by step](./STEP_BY_STEP.md).
+Alice asks a question. The screen answers with a verdict, the ledger row, and the clause from the published rule she selected. The model writes the explanation under that. This page is that call, including what the caller sends and what comes back. What the image does today, and what is still open, is [Where this stands](./PRODUCT.md#where-this-stands). A rule change on the Rules tab is the product. A person, a tuple list, and a model proposal are the lab editors on the same port. How a customer's own services replace the lab is in [Product](./PRODUCT.md#replacing-the-lab). The product itself is in [Product](./PRODUCT.md). Each question is in [Use cases](./USE_CASES.md). The commands are in [Demo](./DEMO.md). The lines a run prints are in [Step by step](./STEP_BY_STEP.md).
 
 Two rules ship. `ap.pay` answers "Can we pay this invoice?" `ap.receive` answers "Can we accept this goods receipt?" The ask screen has a Rule control. The question is sent with the rule that is selected. The caller cannot send SQL.
 
@@ -341,7 +341,7 @@ The person and the program stay separate. Alice is named in her own assertion. T
 
 Policy is a tab on the uid 1001 page, and the browser never opens port 8789. The lab screen forwards `/policy/` to the publish process. Forwarding a page does not give the editor the AP agent's identity, and it does not give the editor the gateway's. The process that writes the file is still root.
 
-A customer's SPIRE can use a different proof, such as a Kubernetes service account. The gateway still receives the same kind of token. The uid entries are the lab's way of producing that token on one machine.
+A customer's SPIRE can use a different proof, such as a Kubernetes service account. The lab token is still a SPIFFE JWT. When `WORKLOAD_ISSUER` is set, the gateway also accepts a projected service-account token whose subject is `system:serviceaccount:<namespace>:<name>`, whose audience is `pay-gateway`, and whose signature matches that issuer's keys. HMAC and `alg: none` are refused on that path. OpenFGA's agent name is the service-account name. The gateway's own login to Vault stays a SPIFFE JWT. A JWT that is neither of those two is refused. The uid entries are the lab's way of producing a SPIFFE JWT on one machine.
 
 ## The lab screen
 
@@ -577,6 +577,9 @@ Bootstrap deletes `.state/`, deletes the sqlite file, and loads `policy/tuples.y
 - A rule publish whose fixtures disagree, whose version did not move with the clause, or whose text contains the payroll canary leaves the previous YAML in place. The gateway keeps evaluating that previous file.
 - A user or tuple publish whose reference check comes back wrong leaves the live store, `policy/tuples.yaml`, and `policy/users.yaml` unchanged.
 - A model proposal, including one copied onto `model/authorization-model.json`, is not the model id the running gateway sends.
+- If OpenFGA does not answer, the exchange or the tool is refused. If Vault does not answer, the tool is refused, and a role that was already minted is revoked before the refusal is written. The audit line has `decision` `block` and the reason `OpenFGA is unavailable. The call is refused.` or `Vault is unavailable. The call is refused.` `GET /health` stays up. `python -m gateway check` prints that sentence and exits 1.
+- When `IDP_ISSUER` is set, an HMAC person token and an `alg: none` token are refused. The lab page keeps working only while that variable is unset, because the page still signs Alice with `IDP_JWT_SECRET`.
+- A token the gateway has already signed cannot be presented again as the person's assertion. The refusal is that the token has already been exchanged.
 
 ```mermaid
 flowchart TD
@@ -598,15 +601,15 @@ The image is `syndic`. The default command is `python -m gateway`, listening on 
 
 `GET /health` returns `status` ok and the loaded rule ids.
 
-`GET /product` returns the published rules, the example questions, and the parameters. A rule in that catalog has its id, version, tool, record, corpus, argument name, question template, clause, hit policy, conditions, decision-table rows, answer words, decline words, decline sentence, and fixtures. A fixture has a one-line summary. A parameter has a name, a meaning, whether it is required, and a state of set, default, or missing. `IDP_JWT_SECRET` and `OBO_JWT_SECRET` are reported as set or missing. Their values are not in the body.
+`GET /product` returns the published rules, the example questions, and the parameters. A rule in that catalog has its id, version, tool, record, corpus, argument name, question template, clause, hit policy, conditions, decision-table rows, answer words, decline words, decline sentence, and fixtures. A fixture has a one-line summary. A parameter has a name, a meaning, whether it is required, and a state of set, default, or missing. `IDP_JWT_SECRET` is reported as set or missing. Its value is not in the body. The exchanged token's public key is `GET /oauth/jwks`. The private key is not in the body.
 
 `POST /oauth/token` is the exchange.
 
 | Field | What it has to be |
 |-------|-------------------|
 | `grant_type` | `urn:ietf:params:oauth:grant-type:token-exchange` |
-| `subject_token` | The person's assertion, HMAC-signed with `IDP_JWT_SECRET`. `aud` is `pay-gateway`. `idtyp` is `user`. `groups` is a non-empty list. `sub` is 1 to 64 characters from letters, digits, `.`, `_`, and `-` |
-| `actor_token` | A SPIFFE JWT-SVID for audience `pay-gateway` |
+| `subject_token` | The person's assertion. In the lab it is HMAC-signed with `IDP_JWT_SECRET`. When `IDP_ISSUER` is set, it is that issuer's token: issuer, audience, expiry, and signature are checked, and `alg: none` and HMAC are refused. `aud` is `pay-gateway` unless `IDP_AUDIENCE` is set. `groups` is a non-empty list. `sub` is 1 to 64 characters from letters, digits, `.`, `_`, and `-`. The lab token has `idtyp` `user`. An issuer token with `idtyp` `app` is refused |
+| `actor_token` | A SPIFFE JWT-SVID for audience `pay-gateway`. When `WORKLOAD_ISSUER` is set, a projected Kubernetes service-account token for that same audience is also accepted. HMAC and `alg: none` are refused on both |
 | `audience` | `syndic` |
 
 Success is HTTP 200. The body has `access_token`, `token_type` Bearer, `expires_in` 120, and `issued_token_type` for an access token. The token's subject is the person. `act.sub` is the agent's SPIFFE ID. The audience is `syndic`. The lifetime is two minutes. `hops` is the check list.
@@ -618,7 +621,7 @@ Refusal is HTTP 400, `invalid_grant`, with `error_description`. An assertion wit
 | Header | What it is |
 |--------|------------|
 | `Authorization` | `Bearer` and the exchanged token. Audience `syndic` |
-| `X-Workload-SVID` | A fresh SPIFFE JWT, audience `pay-gateway`. Its subject has to equal `act.sub` |
+| `X-Workload-SVID` | A fresh SPIFFE JWT, audience `pay-gateway`, or, when `WORKLOAD_ISSUER` is set, a projected service-account token for that audience. Its subject has to equal `act.sub` |
 
 A missing header or a token that is not on-behalf-of is HTTP 403.
 
@@ -675,7 +678,7 @@ A wrong person, a missing draft, or a check that failed is HTTP 400 with `error`
 
 ## Configuration
 
-The gateway reads these variables. Five of them have no default. The process cannot answer if they are empty: `VAULT_ADDR`, `FGA_STORE_ID`, `FGA_MODEL_ID`, `IDP_JWT_SECRET`, and `OBO_JWT_SECRET`. `conf/gateway.env.example` lists the names.
+The gateway reads these variables. `VAULT_ADDR` has no default: the process cannot start without it. The person token needs `IDP_JWT_SECRET` or `IDP_ISSUER`. The exchanged token is signed with the key at `OBO_KEY_PATH`. `conf/gateway.env.example` lists the names.
 
 Two directories fill that list in.
 
@@ -690,8 +693,14 @@ Two directories fill that list in.
 | `FGA_STORE_ID` | The store `install` created | Checks fail |
 | `FGA_MODEL_ID` | The model written into that store | Checks fail |
 | `PGHOST`, `PGPORT`, `PGDATABASE` | The ledger the minted role connects to. The username and password come from Vault for that one use | `postgres`, `5432`, `payables` |
-| `IDP_JWT_SECRET` | The HMAC key for the person's assertion. Lab only, until the customer's issuer is the verifier | The process cannot start |
-| `OBO_JWT_SECRET` | The HMAC key for the token the gateway mints. The tools accept only a token signed with this key | The process cannot start |
+| `IDP_JWT_SECRET` | The HMAC key for the lab person assertion. Leave this unset when `IDP_ISSUER` is set | The process cannot start unless `IDP_ISSUER` is set |
+| `IDP_ISSUER` | The issuer whose keys verify the person's token. The lab leaves this unset | The lab HMAC path is used |
+| `IDP_JWKS_URL` | The issuer JWKS or discovery document | `{IDP_ISSUER}/.well-known/openid-configuration` |
+| `IDP_AUDIENCE` | Audience required on the person's token | `GATEWAY_AUDIENCE` |
+| `OBO_KEY_PATH` | Private key for the exchanged token. `GET /oauth/jwks` is the public key | `/opt/app/state/obo-private.pem`, written on first start |
+| `WORKLOAD_ISSUER` | Issuer of a projected service-account token | Only a SPIFFE JWT is accepted |
+| `WORKLOAD_JWKS_URL` | Keys for that issuer | Required with the issuer when the keys are fetched |
+| `WORKLOAD_JWKS_PATH` | A file of those keys | Required with the issuer when the keys are on disk |
 | `SPIRE_SOCKET` | The workload API the process uses to fetch a JWT-SVID | `/opt/spire/sockets/agent/api.sock` |
 | `JWKS_PATH` | SPIRE's JWT public keys. The gateway uses them to verify the agent's workload JWT | `/opt/app/state/jwks.json` |
 | `RULES_DIR` | The directory of YAML rules. Publish writes a file here and the gateway reloads it | `/opt/app/rules` |
@@ -724,7 +733,7 @@ The clause is chosen by the words on the rule, not by an embedding index. `payab
 
 If `match_invoice` or `match_receipt` throws after Vault has minted the role, and the failure is the query or the revoke, that error path writes the role name and the audit line, including the lease id, and does not revoke. The role lives until the two-minute TTL. `record_invoice` does try to revoke in that same kind of failure. A successful match still revokes before the result is built.
 
-The audit file is unsigned JSON lines. The Vault login role name `pay-gateway` is fixed in the gateway code. The lab policy on `sys/leases/revoke` is wider than a policy you would ship. The lab identity provider is a shared HMAC secret. The gateway does not yet check a customer's issuer. Their agent can mint the assertion this image already accepts, and a verifier for their issuer is a later change in the gateway. The policy screen's person menu is that same lab. It does not create a password, a SPIFFE ID, or a login a customer's identity provider would recognize. Adding a person writes a membership and a row the ask screen can offer. How the rest of the lab is replaced is in [Product](./PRODUCT.md#replacing-the-lab).
+The audit file is unsigned JSON lines. The Vault login role name `pay-gateway` is fixed in the gateway code. The lab policy on `sys/leases/revoke` is wider than a policy you would ship. The lab identity provider is a shared HMAC secret. When `IDP_ISSUER` is set, the gateway checks that issuer, the audience, the expiry, and the signature, and it refuses HMAC and `alg: none`. Okta and Entra have not been the issuer under test. The policy screen's person menu is that same lab. It does not create a password, a SPIFFE ID, or a login a customer's identity provider would recognize. Adding a person writes a membership and a row the ask screen can offer. How the rest of the lab is replaced is in [Product](./PRODUCT.md#replacing-the-lab).
 
 Ask, Record, and Decisions share one process. Decisions always exchanges as `auditor`, group `access`. Record always records as Alice. A person added on the Users tab is offered on Ask. Record still posts as Alice.
 

@@ -10,6 +10,7 @@ import os
 from urllib import error, request
 
 from gateway.authz_data import EXPECT
+from gateway.failclosed import FGA_DOWN
 
 
 class FgaError(Exception):
@@ -40,10 +41,12 @@ def call(method: str, path: str, payload: dict | None = None, base: str | None =
         with request.urlopen(req, timeout=10) as resp:
             raw = resp.read().decode()
     except error.HTTPError as exc:
+        if exc.code in {502, 503, 504}:
+            raise FgaError(FGA_DOWN) from exc
         detail = exc.read().decode(errors="replace")[:400]
         raise FgaError(f"{method} {path} failed: {detail}") from exc
-    except error.URLError as exc:
-        raise FgaError(f"OpenFGA is not reachable: {exc.reason}") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise FgaError(FGA_DOWN) from exc
     return json.loads(raw or "{}")
 
 

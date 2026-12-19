@@ -58,6 +58,7 @@ GRANT USAGE ON SCHEMA public TO ap_record;
 GRANT SELECT ON TABLE vendors, purchase_orders TO ap_record;
 GRANT SELECT, INSERT ON TABLE invoices TO ap_record;
 
+-- vault-lab-password is the lab stand-in for Vault's database account. Not for production.
 CREATE USER vault WITH PASSWORD 'vault-lab-password' CREATEROLE;
 CREATE ROLE ap_receipt NOLOGIN;
 GRANT CONNECT ON DATABASE payables TO ap_receipt;

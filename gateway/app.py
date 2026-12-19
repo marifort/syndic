@@ -26,15 +26,19 @@ from gateway.connectors import (
     reload_connectors, where_schema,
 )
 from gateway.record import coerce, role_for, tool_schema, write_row
+from gateway.failclosed import VAULT_DOWN, block_record, refusal_reason
 from gateway.fga import decide
 from gateway.product import snapshot
 from gateway.rules import evaluate, fill_template, load_rules, passages_for, read_rules, RuleLoadError
-from gateway.spiffe import fetch_svid, verify_workload
+from gateway.spiffe import fetch_svid, verify_caller
 from gateway.tokens import (
     TOKEN_EXCHANGE,
+    JwksCache,
     actor_matches,
     authorize_exchange,
+    ensure_signing_key,
     issue_obo,
+    keys_from_document,
     read_subject_token,
     verify_obo,
 )
@@ -43,8 +47,14 @@ VAULT_ADDR = os.environ["VAULT_ADDR"].rstrip("/")
 PGHOST = os.environ.get("PGHOST", "postgres")
 PGPORT = int(os.environ.get("PGPORT", "5432"))
 PGDATABASE = os.environ.get("PGDATABASE", "payables")
-IDP_SECRET = os.environ["IDP_JWT_SECRET"]
-OBO_SECRET = os.environ["OBO_JWT_SECRET"]
+IDP_SECRET = os.environ.get("IDP_JWT_SECRET", "")
+IDP_ISSUER = os.environ.get("IDP_ISSUER", "").strip().rstrip("/")
+IDP_JWKS_URL = os.environ.get("IDP_JWKS_URL", "").strip()
+IDP_AUDIENCE = os.environ.get("IDP_AUDIENCE", "").strip() or os.environ.get("GATEWAY_AUDIENCE", "pay-gateway")
+OBO_KEY_PATH = Path(os.environ.get("OBO_KEY_PATH", "/opt/app/state/obo-private.pem"))
+SA_ISSUER = os.environ.get("WORKLOAD_ISSUER", "").strip().rstrip("/")
+SA_JWKS_URL = os.environ.get("WORKLOAD_JWKS_URL", "").strip()
+SA_JWKS_PATH = os.environ.get("WORKLOAD_JWKS_PATH", "").strip()
 AUDIT_PATH = Path(os.environ.get("AUDIT_PATH", "/opt/app/state/audit.jsonl"))
 ROLE_PATH = Path(os.environ.get("ROLE_PATH", "/opt/app/state/last_role.txt"))
 JWKS_PATH = Path(os.environ.get("JWKS_PATH", "/opt/app/state/jwks.json"))
@@ -58,14 +68,34 @@ CANARY = "compensation figures"
 
 RULES = load_rules()
 _keys: dict[str, jwt.PyJWK] = {}
+_idp_keys: JwksCache | None = None
+_sa_keys = None
+_obo_private = None
+_obo_public = None
+_obo_jwk: dict = {}
 
 
 def load_keys() -> None:
+    global _idp_keys, _sa_keys, _obo_private, _obo_public, _obo_jwk
     doc = json.loads(JWKS_PATH.read_text())
     _keys.clear()
     for entry in doc.get("keys", []):
         if entry.get("use") == "jwt-svid":
             _keys[entry["kid"]] = jwt.PyJWK(entry)
+    if IDP_ISSUER:
+        _idp_keys = JwksCache(IDP_JWKS_URL or f"{IDP_ISSUER}/.well-known/openid-configuration")
+    if SA_JWKS_PATH:
+        _sa_keys = keys_from_document(json.loads(Path(SA_JWKS_PATH).read_text()))
+    elif SA_JWKS_URL:
+        _sa_keys = JwksCache(SA_JWKS_URL)
+    _obo_private, _obo_jwk = ensure_signing_key(OBO_KEY_PATH)
+    _obo_public = _obo_private.public_key()
+
+
+def verify_actor(token: str) -> tuple[str | None, str | None]:
+    return verify_caller(
+        token, _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN, sa_issuer=SA_ISSUER, sa_keys=_sa_keys,
+    )
 
 
 def role_of(claims: dict) -> str:
@@ -146,6 +176,12 @@ def tool_list() -> list[dict]:
     return tools
 
 
+def _vault_error(exc: BaseException, detail: str) -> RuntimeError:
+    if refusal_reason(exc) == VAULT_DOWN:
+        return RuntimeError(VAULT_DOWN)
+    return RuntimeError(detail)
+
+
 def vault_login(svid: str) -> str:
     role = os.environ.get("VAULT_LOGIN_ROLE", "pay-gateway")
     body = json.dumps({"role": role, "jwt": svid}).encode()
@@ -154,7 +190,9 @@ def vault_login(svid: str) -> str:
         with request.urlopen(req, timeout=5) as resp:
             doc = json.loads(resp.read().decode())
     except error.HTTPError as exc:
-        raise RuntimeError(f"vault login failed: {exc.read().decode(errors='replace')}") from exc
+        raise _vault_error(exc, f"vault login failed: {exc.read().decode(errors='replace')}") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError(VAULT_DOWN) from exc
     return doc["auth"]["client_token"]
 
 
@@ -164,7 +202,9 @@ def vault_creds(token: str, role: str = "ap-invoice-match") -> tuple[str, str, s
         with request.urlopen(req, timeout=8) as resp:
             doc = json.loads(resp.read().decode())
     except error.HTTPError as exc:
-        raise RuntimeError(f"vault creds failed: {exc.read().decode(errors='replace')}") from exc
+        raise _vault_error(exc, f"vault creds failed: {exc.read().decode(errors='replace')}") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError(VAULT_DOWN) from exc
     return doc["data"]["username"], doc["data"]["password"], doc["lease_id"]
 
 
@@ -178,7 +218,9 @@ def vault_revoke(token: str, lease_id: str) -> None:
         with request.urlopen(req, timeout=8) as resp:
             resp.read()
     except error.HTTPError as exc:
-        raise RuntimeError(f"revoke failed: {exc.read().decode(errors='replace')}") from exc
+        raise _vault_error(exc, f"revoke failed: {exc.read().decode(errors='replace')}") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError(VAULT_DOWN) from exc
 
 
 def ledger_rows(username: str, password: str, sql: str, params: list, person: str) -> tuple[list[dict], str]:
@@ -278,6 +320,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._send(200, {"status": "ok", "rules": sorted(rule["id"] for rule in RULES.values())})
             return
+        if self.path == "/oauth/jwks":
+            self._send(200, {"keys": [_obo_jwk]})
+            return
         if self.path == "/product":
             self._send(200, snapshot(RULES))
             return
@@ -326,20 +371,22 @@ class Handler(BaseHTTPRequestHandler):
         if not subject_token or not actor_token or not requested:
             self._send(400, {"error": "invalid_request", "error_description": "subject_token, actor_token, and audience are required"})
             return
-        claims, subject_err = read_subject_token(subject_token, IDP_SECRET, OBO_SECRET, GATEWAY_AUDIENCE)
+        claims, subject_err = read_subject_token(
+            subject_token, IDP_SECRET, _obo_public, IDP_AUDIENCE, issuer=IDP_ISSUER, jwks=_idp_keys,
+        )
         if subject_err or claims is None:
             reason = subject_err or "invalid subject token"
             # The person is not known, because their token did not verify. The
             # program may be: if its workload token verifies, the log says which
             # program tried. An unverified claim is never written as a subject.
-            caller, caller_err = verify_workload(actor_token, _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN)
+            caller, caller_err = verify_actor(actor_token)
             caller = "" if caller_err or not caller else caller
             denied = hop("token", "", "", "assertion", "oauth/token", "deny", reason, caller)
             self._refuse_exchange("", caller, "", reason, [denied])
             return
         subject = str(claims.get("sub") or "")
         role = role_of(claims)
-        actor, work_err = verify_workload(actor_token, _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN)
+        actor, work_err = verify_actor(actor_token)
         if work_err or not actor:
             reason = work_err or "invalid actor token"
             denied = hop("spire", subject, role, "jwt-svid", GATEWAY_AUDIENCE, "deny", reason)
@@ -364,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
             self._refuse_exchange(subject, actor, role, fga_reason, hops)
             return
         groups = [str(item) for item in claims.get("groups") or []]
-        token = issue_obo(subject, actor, groups, RESOURCE_AUDIENCE, OBO_SECRET)
+        token = issue_obo(subject, actor, groups, RESOURCE_AUDIENCE, _obo_private)
         print(f"exchanged sub={subject} role={role} act={actor} aud={RESOURCE_AUDIENCE}", flush=True)
         self._send(200, {
             "access_token": token,
@@ -375,12 +422,10 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def _refuse_exchange(self, subject: str, actor: str, role: str, reason: str, hops: list[dict]) -> None:
-        audit({
-            "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": "console",
-            "decision": "block", "payable": "not reached", "reason": reason,
-            "authorization": reason, "vault_login": False, "ledger": "Not contacted. The model was not called.",
-            "hops": hops,
-        })
+        record = block_record(subject, role, actor, GATEWAY_ID, "console", reason, hops)
+        record["payable"] = "not reached"
+        record["ledger"] = "Not contacted. The model was not called."
+        audit(record)
         print(f"exchange refused: {reason}", flush=True)
         self._send(400, {"error": "invalid_grant", "error_description": reason, "hops": hops})
 
@@ -440,10 +485,10 @@ class Handler(BaseHTTPRequestHandler):
         workload = self.headers.get("X-Workload-SVID", "")
         if not header.startswith("Bearer ") or not workload:
             return None, None, "on-behalf-of token and workload SVID are both required"
-        obo, obo_err = verify_obo(header.removeprefix("Bearer ").strip(), OBO_SECRET, RESOURCE_AUDIENCE)
+        obo, obo_err = verify_obo(header.removeprefix("Bearer ").strip(), _obo_public, RESOURCE_AUDIENCE)
         if obo_err or obo is None:
             return None, None, obo_err or "not an on-behalf-of token"
-        actor, work_err = verify_workload(workload.strip(), _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN)
+        actor, work_err = verify_actor(workload.strip())
         if work_err or not actor:
             return obo, actor, work_err or "invalid workload token"
         mismatch = actor_matches(obo, actor)
@@ -559,6 +604,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         username = ""
         lease_id = ""
+        token = ""
         vault_role = connector.vault_role
         try:
             _spiffe, svid = fetch_svid(VAULT_AUDIENCE)
@@ -578,16 +624,10 @@ class Handler(BaseHTTPRequestHandler):
                 f"Session stamped {application_name}. Credential revoked before the result returned.", GATEWAY_ID,
             ))
         except Exception as exc:  # noqa: BLE001
-            if username:
-                ROLE_PATH.write_text(username + "\n")
-            hops.append(hop("vault", subject, vault_role, "SELECT", "ledger", "error", str(exc), GATEWAY_ID))
-            audit({
-                "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": rule["tool"],
-                "decision": "error", "reason": str(exc), "vault_login": True, "vault_role": vault_role,
-                "lease_id": lease_id, "hops": hops,
-            })
-            print(f"error: {exc}", flush=True)
-            self._tool_error(msg_id, str(exc), status=500)
+            self._vault_failed(
+                msg_id, subject, actor, role, vault_role, rule["tool"], hops, exc,
+                username, lease_id, token, "SELECT", "ledger",
+            )
             return
         if application_name != subject:
             self._tool_error(msg_id, "database session was not stamped with the person", status=500)
@@ -704,21 +744,10 @@ class Handler(BaseHTTPRequestHandler):
                 "Credential revoked before the result returned.", GATEWAY_ID,
             ))
         except Exception as exc:  # noqa: BLE001
-            if token and lease_id:
-                try:
-                    vault_revoke(token, lease_id)
-                except Exception:
-                    pass
-            if username:
-                ROLE_PATH.write_text(username + "\n")
-            hops.append(hop("vault", subject, vault_role, "INSERT", write.table, "error", str(exc), GATEWAY_ID))
-            audit({
-                "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": write.tool,
-                "decision": "error", "reason": str(exc), "vault_login": bool(token), "vault_role": vault_role,
-                "lease_id": lease_id, "hops": hops,
-            })
-            print(f"error: {exc}", flush=True)
-            self._tool_error(msg_id, str(exc), status=500)
+            self._vault_failed(
+                msg_id, subject, actor, role, vault_role, write.tool, hops, exc,
+                username, lease_id, token, "INSERT", write.table,
+            )
             return
         ROLE_PATH.write_text(username + "\n")
         recorded = bool(outcome.get("recorded"))
@@ -772,12 +801,38 @@ class Handler(BaseHTTPRequestHandler):
                 rows.append(item)
         self._tool_ok(msg_id, {"decisions": rows, "authorization": reason, "user": subject, "role": role, "hops": hops})
 
-    def _block(self, subject: str | None, actor: str | None, role: str, reason: str, tool: str = "", hops: list | None = None) -> None:
+    def _vault_failed(
+        self, msg_id, subject: str, actor: str, role: str, vault_role: str, tool: str, hops: list,
+        exc: BaseException, username: str, lease_id: str, token: str, permission: str, obj: str,
+    ) -> None:
+        if token and lease_id:
+            try:
+                vault_revoke(token, lease_id)
+            except Exception as revoke_exc:
+                hops.append(hop(
+                    "vault", subject, vault_role, permission, obj, "deny",
+                    f"revoke failed: {revoke_exc}", GATEWAY_ID,
+                ))
+        if username:
+            ROLE_PATH.write_text(username + "\n")
+        down = refusal_reason(exc)
+        if down:
+            hops.append(hop("vault", subject, vault_role, permission, obj, "deny", down, GATEWAY_ID))
+            audit(block_record(subject, role, actor, GATEWAY_ID, tool, down, hops))
+            print(f"block: {down}", flush=True)
+            self._tool_error(msg_id, down, status=503)
+            return
+        hops.append(hop("vault", subject, vault_role, permission, obj, "error", str(exc), GATEWAY_ID))
         audit({
             "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": tool,
-            "decision": "block", "reason": reason, "authorization": reason, "vault_login": False,
-            "hops": hops or [],
+            "decision": "error", "reason": str(exc), "vault_login": bool(token), "vault_role": vault_role,
+            "lease_id": lease_id, "hops": hops,
         })
+        print(f"error: {exc}", flush=True)
+        self._tool_error(msg_id, str(exc), status=500)
+
+    def _block(self, subject: str | None, actor: str | None, role: str, reason: str, tool: str = "", hops: list | None = None) -> None:
+        audit(block_record(subject or "", role, actor or "", GATEWAY_ID, tool, reason, hops or []))
         print(f"block: {reason}", flush=True)
 
     def _deny(self, msg_id, reason: str, hops: list[dict]) -> None:
@@ -815,6 +870,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    if not IDP_SECRET and not IDP_ISSUER:
+        raise SystemExit("set IDP_JWT_SECRET or IDP_ISSUER")
     payroll_closed()
     load_keys()
     names = ", ".join(f"{rule['id']}@{rule['version']}" for rule in RULES.values())

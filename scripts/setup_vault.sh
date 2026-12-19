@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${ROOT}"
 
+# Lab stand-in. The laptop Vault is in dev mode with root token root.
 v() {
   docker compose exec -T \
     -e VAULT_ADDR=http://127.0.0.1:8200 \
@@ -63,6 +64,7 @@ v write auth/jwt/role/pay-gateway \
 
 echo "Configuring the database secrets engine."
 v secrets enable database >/dev/null 2>&1 || true
+# vault-lab-password is the lab stand-in for Vault's database account. Not for production.
 v write database/config/payables \
   plugin_name=postgresql-database-plugin \
   allowed_roles="${JOINED}" \

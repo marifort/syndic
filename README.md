@@ -38,7 +38,7 @@ A customer runs the gateway, and the policy process for the Rules tab, against t
 
 ## Lab
 
-Docker, `jq`, and `python3` are required. Ollama on the host, with `qwen2.5:7b`, writes the explanation. The verdict still appears if the model is down. Port 8211 has to be free.
+Docker, `jq`, and `python3` are required. Ollama on the host, with `qwen2.5:7b`, writes the explanation. The verdict still appears if the model is down. Port 8211 has to be free. The HMAC key in `conf/demo/`, the Vault root token `root`, and the Postgres password `payables-lab` are lab stands. A deployment leaves `IDP_JWT_SECRET` unset and points `VAULT_ADDR` at its own Vault.
 
 From this directory:
 

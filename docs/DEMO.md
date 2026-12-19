@@ -174,9 +174,24 @@ docker compose exec -T gateway python -m gateway check
 
 From the project directory, `python -m gateway check` runs the same command in this container. The host environment has no PyYAML and is not the gateway workload.
 
-**Expect:** `minted ap-invoice-match and revoked`, then the same line for `ap-receipt-match` and `ap-invoice-record`. A warning that the `ap.pay` reason `invoice has no purchase order` is not produced by any fixture. The last line is `check ok`. Minted means Vault created a Postgres login for that role. Revoked means that login was dropped before the next line. A missing tuple, a SPIFFE ID other than the gateway's, or a role that cannot run its query prints `refuse:` and the last line is `check failed`.
+**Expect:** one line per role, then a warning, then `check ok`. On 18 Dec 2026 the lines were `ap-invoice-match`, `ap-product-match`, `ap-receipt-match`, `ap-vehicle-match`, `ap-invoice-record`, `ap-product-record`, and `ap-vehicle-record`, each `minted <role> and revoked, query ran, stamped alice, absent from pg_roles`. The warning is that the `ap.pay` reason `invoice has no purchase order` is not produced by any fixture. Minted means Vault created a Postgres login for that role. The query ran, the session was stamped `alice`, and the login was absent from `pg_roles` before the next line. A lab without the product and vehicle rules prints the invoice and receipt lines only. A missing tuple, a SPIFFE ID other than the gateway's, a role that cannot run its query, or Vault or OpenFGA not answering prints `refuse:` and the last line is `check failed`.
 
 `python -m gateway check --config conf/demo/check.yaml` is the same check with the lab's SPIRE, Vault, ledger, and OpenFGA written out. `conf/real/check.yaml` is that file for the services you already run. A field left out of a config file keeps the gateway's own setting. The fields, the warnings, and the allow and deny list are in [Check](./CHECK.md).
+
+## Review
+
+`./scripts/review/all.sh` runs the laptop proofs in order. Docker has to be running. If the gateway is already up, the script does not bootstrap. `REVIEW_BOOTSTRAP=1` clears `.state/` and starts over. `REVIEW_SKIP_CI=1` skips the unit tests and the image build.
+
+| Script | What a pass printed on 18 Dec 2026 |
+|--------|-------------------------------------|
+| `scripts/review/01-start.sh` | The lab is up, or it runs `./scripts/bootstrap.sh` when the gateway is not |
+| `scripts/review/02-lab.sh` | `jwks ok: syndic-obo RS256`, then `alice ok: Pay invoice 4411` |
+| `scripts/review/03-check.sh` | The seven `minted … stamped alice, absent from pg_roles` lines, the `ap.pay` warning, and `check ok` |
+| `scripts/review/04-fail-closed.sh` | `refuse: Vault is unavailable. The call is refused. The refusal is written to the audit line.` and the same sentence for OpenFGA. Each ends `check failed`. The temporary configs are deleted |
+| `scripts/review/05-issuer.sh` | `issuer exchange ok`, `hmac refused ok`, `alg none refused ok`, then the lab HMAC path is put back and Alice's question passes again. The issuer is a key served inside the gateway container. It is not Okta and it is not Entra |
+| `scripts/review/06-ci.sh` | Thirteen tests, then an image tagged `syndic` |
+
+The account of what is in the image, and what is still open, is [Where this stands](./PRODUCT.md#where-this-stands).
 
 ## Stop
 

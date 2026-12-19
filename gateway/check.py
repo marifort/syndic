@@ -19,6 +19,7 @@ from urllib import error, request
 
 from gateway.authz_data import EXPECT, load_tuples
 from gateway.connectors import all_connectors, id_query
+from gateway.failclosed import FGA_DOWN, VAULT_DOWN, check_line, refusal_reason
 from gateway.fga import check
 from gateway.fga_admin import FgaError, read_tuples
 from gateway.rules import RuleLoadError, _row_exprs, read_rules
@@ -29,7 +30,7 @@ CANARY = "compensation figures"
 BLOCKS = {
     "spire": {"socket", "trust_domain", "gateway_id", "audience"},
     "vault": {"addr", "login_role", "record_role", "record_probe"},
-    "ledger": {"host", "port", "database"},
+    "ledger": {"host", "port", "database", "person"},
     "openfga": {"url", "store_id", "model_id", "tuples", "expect"},
     "rules": {"closed", "tools", "canary"},
 }
@@ -60,6 +61,7 @@ class Periphery:
         self.pghost = os.environ.get("PGHOST", "postgres")
         self.pgport = int(os.environ.get("PGPORT", "5432"))
         self.pgdatabase = os.environ.get("PGDATABASE", "payables")
+        self.person = os.environ.get("CHECK_PERSON", "alice")
 
 
 def main() -> None:
@@ -160,6 +162,8 @@ def _apply_block(cfg: Periphery, raw: dict, path: Path) -> None:
             raise ValueError(f"{path.name} ledger port is a whole number") from exc
     if "database" in ledger:
         cfg.pgdatabase = str(ledger["database"])
+    if "person" in ledger and str(ledger["person"]).strip():
+        cfg.person = str(ledger["person"]).strip()
     if "url" in fga:
         cfg.fga_url = str(fga["url"])
     if "store_id" in fga:
@@ -293,13 +297,25 @@ def file_findings(
     return found
 
 
+def acceptance_line(role: str, person: str) -> str:
+    return f"minted {role} and revoked, query ran, stamped {person}, absent from pg_roles"
+
+
+def issuer_findings() -> list[Finding]:
+    issuer = os.environ.get("IDP_ISSUER", "").strip()
+    secret = os.environ.get("IDP_JWT_SECRET", "")
+    if issuer and secret:
+        return [("refuse", "IDP_JWT_SECRET is set beside an issuer. HMAC is the lab path.")]
+    return []
+
+
 def live_findings(
     rules: dict[str, dict],
     tuples: list[tuple[str, str, str]] | None,
     cfg: Periphery,
 ) -> tuple[list[str], list[Finding]]:
     notes, vault = _live_vault(rules, cfg)
-    return notes, _live_openfga(rules, tuples, cfg) + vault
+    return notes, issuer_findings() + _live_openfga(rules, tuples, cfg) + vault
 
 
 def _relation_findings(
@@ -349,6 +365,8 @@ def _live_openfga(
     try:
         live = set(read_tuples(cfg.fga_store))
     except FgaError as exc:
+        if str(exc) == FGA_DOWN or refusal_reason(exc) == FGA_DOWN:
+            return [("refuse", check_line(FGA_DOWN))]
         return [("refuse", str(exc))]
     found: list[Finding] = []
     if cfg.tuples_mode == "store":
@@ -365,6 +383,9 @@ def _live_openfga(
                     found.append(("refuse", f"the store lets {user} read corpus {corpus}"))
     for user, relation, obj, expected in cfg.expectations:
         allowed, err = check(user, relation, obj)
+        if err == FGA_DOWN or (err and refusal_reason(RuntimeError(err)) == FGA_DOWN):
+            found.append(("refuse", check_line(FGA_DOWN)))
+            return found
         if err:
             found.append(("refuse", f"{user} {relation} {obj}: {err}"))
             continue
@@ -385,6 +406,8 @@ def _live_vault(rules: dict[str, dict], cfg: Periphery) -> tuple[list[str], list
     try:
         token = _vault_login(svid, cfg.vault_addr, cfg.login_role)
     except RuntimeError as exc:
+        if str(exc) == VAULT_DOWN:
+            return [], [("refuse", check_line(VAULT_DOWN))]
         return [], [("refuse", str(exc))]
     notes: list[str] = []
     found: list[Finding] = []
@@ -398,7 +421,7 @@ def _live_vault(rules: dict[str, dict], cfg: Periphery) -> tuple[list[str], list
         _mint(
             token, connector.vault_role, id_query(connector), (0,),
             f"cannot run the {connector.name} query", notes, found, cfg.vault_addr, ledger,
-            set(connector.fields),
+            cfg.person, set(connector.fields),
         )
     from gateway.record import role_for
     for connector in all_connectors().values():
@@ -413,11 +436,13 @@ def _live_vault(rules: dict[str, dict], cfg: Periphery) -> tuple[list[str], list
         _mint(
             token, role, probe, (),
             "cannot run the record lookup", notes, found, cfg.vault_addr, ledger,
+            cfg.person,
         )
     if cfg.record_role not in probed:
         _mint(
             token, cfg.record_role, cfg.record_probe, (),
             "cannot run the record lookup", notes, found, cfg.vault_addr, ledger,
+            cfg.person,
         )
     return notes, found
 
@@ -434,31 +459,66 @@ def _with_record_tools(tools: tuple[str, ...]) -> tuple[str, ...]:
 def _mint(
     token: str, role: str, sql: str, params: tuple, label: str,
     notes: list[str], found: list[Finding], addr: str, ledger: tuple[str, int, str],
-    columns: set[str] | None = None,
+    person: str, columns: set[str] | None = None,
 ) -> None:
     lease = ""
+    username = ""
     ok = False
     try:
-        username, password, lease = _vault_creds(token, role, addr)
-        names = _probe(username, password, sql, params, ledger)
+        username, _password, lease = _vault_creds(token, role, addr)
+        names, stamped = _probe(username, _password, sql, params, ledger, person)
         if columns is not None and set(names) != columns:
             raise RuntimeError(
                 f"the {role} query returned {', '.join(names) or 'no columns'}. "
                 f"The connector lists {', '.join(sorted(columns))}"
             )
+        if stamped != person:
+            raise RuntimeError(f"session was stamped {stamped or 'empty'}. The person is {person}")
         ok = True
     except RuntimeError as exc:
-        text = str(exc)
-        found.append(("refuse", text if role in text else f"Vault role {role} {label}: {text}"))
+        if str(exc) == VAULT_DOWN:
+            found.append(("refuse", check_line(VAULT_DOWN)))
+        else:
+            text = str(exc)
+            found.append(("refuse", text if role in text else f"Vault role {role} {label}: {text}"))
     if not lease:
         return
     try:
         _vault_revoke(token, lease, addr)
     except RuntimeError as exc:
-        found.append(("refuse", f"Vault role {role} was minted and the revoke failed: {exc}"))
+        if str(exc) == VAULT_DOWN:
+            found.append(("refuse", check_line(VAULT_DOWN)))
+        else:
+            found.append(("refuse", f"Vault role {role} was minted and the revoke failed: {exc}"))
+        return
+    if not username:
+        return
+    try:
+        witness, witness_password, witness_lease = _vault_creds(token, role, addr)
+    except RuntimeError as exc:
+        if str(exc) == VAULT_DOWN:
+            found.append(("refuse", check_line(VAULT_DOWN)))
+        else:
+            found.append(("refuse", f"Vault role {role} cannot confirm pg_roles: {exc}"))
+        return
+    try:
+        present = _rolename_present(witness, witness_password, ledger, username)
+    except RuntimeError as exc:
+        found.append(("refuse", f"Vault role {role} cannot read pg_roles: {exc}"))
+        present = True
+    try:
+        _vault_revoke(token, witness_lease, addr)
+    except RuntimeError as exc:
+        if str(exc) == VAULT_DOWN:
+            found.append(("refuse", check_line(VAULT_DOWN)))
+        else:
+            found.append(("refuse", f"Vault role {role} was minted and the revoke failed: {exc}"))
+        return
+    if present:
+        found.append(("refuse", f"Vault role {role} is still in pg_roles after revoke"))
         return
     if ok:
-        notes.append(f"minted {role} and revoked")
+        notes.append(acceptance_line(role, person))
 
 
 def _word_warnings(rule: dict, name: str) -> list[Finding]:
@@ -522,8 +582,12 @@ def _vault_login(svid: str, addr: str, role: str) -> str:
         with request.urlopen(req, timeout=5) as resp:
             doc = json.loads(resp.read().decode())
     except error.HTTPError as exc:
+        if exc.code in {502, 503, 504}:
+            raise RuntimeError(VAULT_DOWN) from exc
         detail = exc.read().decode(errors="replace")[:240]
         raise RuntimeError(f"Vault login failed: {detail}") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError(VAULT_DOWN) from exc
     return str(doc["auth"]["client_token"])
 
 
@@ -533,8 +597,12 @@ def _vault_creds(token: str, role: str, addr: str) -> tuple[str, str, str]:
         with request.urlopen(req, timeout=8) as resp:
             doc = json.loads(resp.read().decode())
     except error.HTTPError as exc:
+        if exc.code in {502, 503, 504}:
+            raise RuntimeError(VAULT_DOWN) from exc
         detail = exc.read().decode(errors="replace")[:240]
         raise RuntimeError(f"Vault role {role} cannot be minted: {detail}") from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError(VAULT_DOWN) from exc
     return str(doc["data"]["username"]), str(doc["data"]["password"]), str(doc["lease_id"])
 
 
@@ -548,11 +616,17 @@ def _vault_revoke(token: str, lease_id: str, addr: str) -> None:
         with request.urlopen(req, timeout=8) as resp:
             resp.read()
     except error.HTTPError as exc:
+        if exc.code in {502, 503, 504}:
+            raise RuntimeError(VAULT_DOWN) from exc
         detail = exc.read().decode(errors="replace")[:240]
         raise RuntimeError(detail) from exc
+    except (error.URLError, TimeoutError) as exc:
+        raise RuntimeError(VAULT_DOWN) from exc
 
 
-def _probe(username: str, password: str, sql: str, params: tuple, ledger: tuple[str, int, str]) -> list[str]:
+def _probe(
+    username: str, password: str, sql: str, params: tuple, ledger: tuple[str, int, str], person: str,
+) -> tuple[list[str], str]:
     import psycopg
 
     host, port, database = ledger
@@ -562,9 +636,28 @@ def _probe(username: str, password: str, sql: str, params: tuple, ledger: tuple[
             connect_timeout=5, options="-c statement_timeout=3000",
         ) as conn:
             with conn.cursor() as cur:
+                cur.execute("SELECT set_config('application_name', %s, false)", (person,))
+                seen = cur.fetchone()
+                stamped = "" if seen is None else str(seen[0])
                 cur.execute(sql, params)
                 cur.fetchone()
-                return [desc.name for desc in cur.description or []]
+                return [desc.name for desc in cur.description or []], stamped
+    except Exception as exc:
+        raise RuntimeError(str(exc).splitlines()[0][:240]) from exc
+
+
+def _rolename_present(username: str, password: str, ledger: tuple[str, int, str], rolname: str) -> bool:
+    import psycopg
+
+    host, port, database = ledger
+    try:
+        with psycopg.connect(
+            host=host, port=port, dbname=database, user=username, password=password,
+            connect_timeout=5, options="-c statement_timeout=3000",
+        ) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT rolname FROM pg_roles WHERE rolname = %s", (rolname,))
+                return cur.fetchone() is not None
     except Exception as exc:
         raise RuntimeError(str(exc).splitlines()[0][:240]) from exc
 

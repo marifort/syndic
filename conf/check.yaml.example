@@ -18,6 +18,7 @@ ledger:
   host: postgres
   port: 5432
   database: payables
+  person: alice
 
 openfga:
   url: http://openfga:8080

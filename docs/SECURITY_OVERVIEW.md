@@ -10,8 +10,8 @@ Syndic puts a gateway between the agent and the data. The agent does not hold th
 
 ## How a call goes
 
-1. **The agent proves which program it is.** SPIRE gives it a workload token that lasts two minutes.
-2. **The agent carries the person's token.** The identity provider issued it. The agent did not sign it.
+1. **The agent proves which program it is.** In the lab, SPIRE gives it a workload token that lasts two minutes. A deployment can present a projected Kubernetes service-account token instead. HMAC and `alg: none` are refused.
+2. **The agent carries the person's token.** The identity provider issued it. The agent did not sign it. The lab checks an HMAC assertion. A deployment checks the issuer's published keys. `alg: none` and HMAC are refused on that path.
 3. **The gateway exchanges the two** (OAuth token exchange, RFC 8693) for a two-minute token that names the person and the program.
 4. **OpenFGA decides.** May this person use this tool? May this program act for people? Both must be yes.
 5. **The agent calls a named tool.** It sends filter values, never SQL.
@@ -31,7 +31,8 @@ Syndic puts a gateway between the agent and the data. The agent does not hold th
 | Which database rights a tool has | `policies/*.hcl` for Vault and the `GRANT` lines in `db/migrations/` |
 | Who may use which tool | The OpenFGA tuples. In the lab, `policy/tuples.yaml` |
 | What was decided and why | The gateway's audit file, and the `list_decisions` tool. It records allowed calls, OpenFGA refusals, and refused sign-ins, including a forged person token and an unregistered workload |
-| That each leg works on your own services | `python -m gateway check`. [Check](./CHECK.md) is the full account |
+| That each leg works on your own services | `python -m gateway check`. A pass mints the role, runs the query, stamps the session with the person, and shows the role absent from `pg_roles`. [Check](./CHECK.md) is the full account |
+| Vault or OpenFGA is down | The call is refused. The audit line says `Vault is unavailable. The call is refused.` or the OpenFGA sentence. `python -m gateway check` prints the same refusal. `GET /health` stays up |
 
 ## What the checks do not show
 
@@ -39,7 +40,7 @@ Read this before you quote a result.
 
 - **A scan is not a proof of absence.** It looks at environment and files. It cannot see process memory or other containers.
 - **The claim is about the agent, not the whole system.** The agent holds no long-lived credential for the target system. Its credentials are the two-minute workload token and the two-minute delegated token. The gateway is the trusted part and it holds keys.
-- **The lab uses stand-ins.** Two shared HMAC keys sign the person's token and the delegated token, Vault runs in dev mode, and the person menu is not a login. [Product](./PRODUCT.md#replacing-the-lab) says, for each stand-in, what a deployment replaces it with and which replacements are a change in the gateway. [The example](../examples/zero-secret-mcp/README.md#what-this-does-not-prove) lists the same limits.
+- **The lab uses stand-ins.** The person's token is HMAC, Vault runs in dev mode, and the person menu is not a login. The delegated token is signed by a key the gateway holds, and `GET /oauth/jwks` is the public key. On 18 Dec 2026 the laptop review also exchanged a token whose keys were served inside the gateway container, and it refused HMAC and `alg: none` while that issuer was set. That was not Okta and it was not Entra. The service-account token has not been presented by a Kubernetes cluster. [Product](./PRODUCT.md#where-this-stands) is the full account. [Product](./PRODUCT.md#replacing-the-lab) says, for each stand-in, what a deployment replaces it with. [The example](../examples/zero-secret-mcp/README.md#what-this-does-not-prove) lists the same limits.
 - **The audit file is not signed.** The gateway appends one JSON line per decision to a plain file. No line is signed and no line holds a hash of the one before it, so the file is not tamper-evident. A deployment should ship the lines to a store that only appends. Signing is not built. [Product](./PRODUCT.md#replacing-the-lab) has the detail.
 - **Some refusals have an empty field on purpose.** A forged person token is logged with no subject, and a workload token SPIRE did not issue is logged with no actor. The log does not record a name it could not verify.
 

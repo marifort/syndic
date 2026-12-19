@@ -84,8 +84,8 @@ The control a reviewer cares about is that the person who proposes a change is n
 | The `SELECT`, or the `INSERT` and its checks | `connectors/<name>.yaml` | Data owner | Customer's change process | Same |
 | The database role's rights | `policies/*.hcl`, `db/migrations/` | Data owner, with platform | Customer's change process | A script writes the files. The table and the role stay outside the screens |
 | Who may call which tool | OpenFGA tuples | Directory or identity team | Customer's directory process | The directory editor submits and publishes. The reference checks run first |
-| Who the person is, and their groups | The identity provider | Directory or identity team | The provider's own process | A shared HMAC secret and a menu |
-| Which program the agent is | SPIRE registration | Platform or security | Customer's workload process | A Unix user id |
+| Who the person is, and their groups | The identity provider | Directory or identity team | The provider's own process | A shared HMAC secret and a menu. A deployment sets `IDP_ISSUER` and leaves the HMAC key unset |
+| Which program the agent is | SPIRE registration, or a projected service-account token | Platform or security | Customer's workload process | A Unix user id. `WORKLOAD_ISSUER` accepts the service-account token beside the SPIFFE JWT |
 | Lifetime of the token and of the database login | The token exchange, and the Vault role | Platform or security | Customer's change process | Two minutes each |
 | The prompt for the model | The agent | Agent developer | The agent's own release process. The gateway does not depend on it | Constants in `gateway/web.py` |
 | The decision log | `AUDIT_PATH` | Written by the gateway | Read by the auditor | `list_decisions`, and the Decisions tab |
