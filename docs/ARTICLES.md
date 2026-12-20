@@ -159,7 +159,7 @@ Cover: [header-two-names.jpg](./headers/header-two-names.jpg)
 
 This is the first follow to [the main article](#password). The main article says the call starts only when both the person and the program are allowed. This article is those two proofs, and the two relationships OpenFGA has to find before Syndic will issue a token.
 
-Alice asking is one fact. The program calling for her is another. Three products keep those facts apart. The company's **identity provider** signs the person's assertion. In the lab a shared HMAC key stands in for the issuer you already run. When `IDP_ISSUER` is set, the gateway checks that issuer, the audience, the expiry, and the signature against the issuer's keys, and it refuses `alg: none` and HMAC. This laptop has not run that check against Okta or Entra. **SPIRE** names the running program with a **SPIFFE ID**, a name the program can prove. **OpenFGA** stores who, through which program, may use which tool. **Syndic** asks OpenFGA, and only then issues a token.
+Alice asking is one fact. The program calling for her is another. Three products keep those facts apart. The company's **identity provider** signs the person's assertion. In the lab a shared HMAC key stands in for the issuer you already run. When `IDP_ISSUER` is set, the gateway checks that issuer, the audience, the expiry, and the signature against the issuer's keys, and it refuses `alg: none` and HMAC. On 19 Dec 2026 this laptop ran that check against a lab Entra tenant. Okta has not been the issuer under test. **SPIRE** names the running program with a **SPIFFE ID**, a name the program can prove. **OpenFGA** stores who, through which program, may use which tool. **Syndic** asks OpenFGA, and only then issues a token.
 
 ```mermaid
 flowchart TD

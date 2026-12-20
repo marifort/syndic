@@ -43,7 +43,7 @@ Stop with `./scripts/down.sh`.
 
 ## Enterprise
 
-The public image checks an OIDC issuer when `IDP_ISSUER` is set, and it writes an unsigned JSON line to `AUDIT_PATH`. Fitting that door to one customer IdP, Okta or Entra, and keeping a signed copy of the audit line, is offered separately. Okta has not been the issuer under test. Entra has not been the issuer under test. The gateway file stays unsigned. [Contracts](docs/CONTRACTS.md) is what this image already guarantees. [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
+The public image checks an OIDC issuer when `IDP_ISSUER` is set, and it writes an unsigned JSON line to `AUDIT_PATH`. Fitting that door to one customer IdP, Okta or Entra, and keeping a signed copy of the audit line, is offered separately. On 19 Dec 2026 this laptop exchanged one Microsoft Entra access token: the gateway accepted that issuer, OpenFGA allowed the call, and invoice 4411 came back payable. While that issuer was set, a lab HMAC token was refused. The lab page still signs HMAC. Okta has not been the issuer under test. The gateway file stays unsigned. [Contracts](docs/CONTRACTS.md) is what this image already guarantees. [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
 
 ## Lab
 

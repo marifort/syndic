@@ -171,13 +171,15 @@ A passing check mints each role a published connector names, and each write role
 
 The same run asked as Alice on the lab HMAC path and got `Pay invoice 4411`. It then pointed the check at a closed port. Vault's refusal and OpenFGA's refusal each ended `check failed`. It then served a JWKS inside the gateway container, exchanged an RS256 token for Alice, refused an HMAC token and an `alg: none` token while that issuer was set, and put the lab HMAC path back. Alice's question passed again. That issuer was a key generated for the run. It was not Okta and it was not Entra.
 
+On 19 Dec 2026 this laptop pointed the gateway at a Microsoft Entra issuer, left the HMAC key unset, and exchanged one Entra access token for the AP agent. OpenFGA allowed the call. `match_invoice` returned `Pay invoice 4411`. The ledger session was stamped with the Entra person id. Later the same day, while that issuer was set, a lab HMAC token was refused with `HMAC is refused`. The lab HMAC path was then put back, and Alice's question passed again. The Ask page still signs HMAC. That run was a lab tenant, not a customer's issuer.
+
 Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` and both succeeded. This laptop ran the same two jobs.
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed.
 
 ### What is not done
 
-The issuer path has not been run against a customer's identity provider. Okta has not been tested. Entra has not been tested. The service-account token has been checked in the unit tests. It has not been presented by a Kubernetes cluster. The gateway's Vault login has not been moved off SPIFFE.
+The issuer path has not been run against a customer's identity provider. This laptop has run it against a lab Entra tenant. Okta has not been tested. The service-account token has been checked in the unit tests. It has not been presented by a Kubernetes cluster. The gateway's Vault login has not been moved off SPIFFE.
 
 The audit file at `AUDIT_PATH` is still an unsigned JSON line. Nothing in this image signs that write, and no line holds a hash of the line before it. A person who can write the file can change it.
 

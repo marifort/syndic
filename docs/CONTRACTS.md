@@ -14,7 +14,7 @@ A deployment sets `IDP_ISSUER` and leaves `IDP_JWT_SECRET` unset. The gateway th
 
 A token the gateway has already signed cannot be presented again as the person's assertion. The process cannot start unless `IDP_JWT_SECRET` or `IDP_ISSUER` is set. `python -m gateway check` refuses to pass when both are set.
 
-Okta and Entra have not been the issuer under test. The check is the OIDC contract above. The first run against a customer's keys is the pilot.
+On 19 Dec 2026 this laptop exchanged one Microsoft Entra access token against that contract. The gateway accepted the issuer, and a lab HMAC token was refused while the issuer was set. Okta has not been the issuer under test. The first run against a customer's keys is still the pilot.
 
 ## The audit line
 
