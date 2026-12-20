@@ -143,7 +143,7 @@ def _facts(connector: Connector, shown: dict, tool: str, spiffe_id: str, role: s
     return facts
 
 
-def record(prompt: str, name: str = "") -> dict:
+def record(prompt: str, name: str = "", user: str = "", groups: list[str] | None = None, assertion: str | None = None) -> dict:
     connector = connector_to_record(name)
     write = connector.write
     if write is None:
@@ -156,7 +156,8 @@ def record(prompt: str, name: str = "") -> dict:
         return blank(connector, prompt, "Nothing was written", "Not contacted. The ledger was not opened.", problem or note, raw)
     arguments = json_values(arguments)
     try:
-        token, spiffe_id, reason, _hops = exchange(*PERSON)
+        person = (user, groups) if user and groups else PERSON
+        token, spiffe_id, reason, _hops = exchange(person[0], person[1], assertion)
     except Exception as exc:  # noqa: BLE001
         return blank(connector, prompt, "No tool token", str(exc), note, arguments)
     if token is None:

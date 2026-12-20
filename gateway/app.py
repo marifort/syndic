@@ -31,6 +31,7 @@ from gateway.fga import decide
 from gateway.product import snapshot
 from gateway.rules import evaluate, fill_template, load_rules, passages_for, read_rules, RuleLoadError
 from gateway.spiffe import fetch_svid, verify_caller
+from gateway.auditlog import append_signed, load_audit_key, public_audit_jwk
 from gateway.tokens import (
     TOKEN_EXCHANGE,
     JwksCache,
@@ -56,6 +57,7 @@ SA_ISSUER = os.environ.get("WORKLOAD_ISSUER", "").strip().rstrip("/")
 SA_JWKS_URL = os.environ.get("WORKLOAD_JWKS_URL", "").strip()
 SA_JWKS_PATH = os.environ.get("WORKLOAD_JWKS_PATH", "").strip()
 AUDIT_PATH = Path(os.environ.get("AUDIT_PATH", "/opt/app/state/audit.jsonl"))
+AUDIT_KEY_PATH = Path(os.environ.get("AUDIT_KEY_PATH", "/opt/app/state/audit-private.pem"))
 ROLE_PATH = Path(os.environ.get("ROLE_PATH", "/opt/app/state/last_role.txt"))
 JWKS_PATH = Path(os.environ.get("JWKS_PATH", "/opt/app/state/jwks.json"))
 PAYROLL_PATH = Path(os.environ.get("PAYROLL_PATH", "/opt/app/corpus/payroll/staff-pay.md"))
@@ -90,6 +92,7 @@ def load_keys() -> None:
         _sa_keys = JwksCache(SA_JWKS_URL)
     _obo_private, _obo_jwk = ensure_signing_key(OBO_KEY_PATH)
     _obo_public = _obo_private.public_key()
+    load_audit_key(AUDIT_KEY_PATH)
 
 
 def verify_actor(token: str) -> tuple[str | None, str | None]:
@@ -121,15 +124,13 @@ def hop(name: str, user: str, role: str, permission: str, obj: str, decision: st
 
 
 def audit(record: dict) -> None:
-    """Append one unsigned JSON line to AUDIT_PATH.
+    """Append one signed JSON line to AUDIT_PATH.
 
-    The audit contract is that file. This write does not sign the line and
-    does not ship it. docs/CONTRACTS.md is the full contract.
+    The line holds a hash of the line before it. GET /audit/jwks is the
+    public key. docs/CONTRACTS.md is the full contract.
     """
     record["ts"] = time.time()
-    AUDIT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with AUDIT_PATH.open("a") as handle:
-        handle.write(json.dumps(record, default=str) + "\n")
+    append_signed(AUDIT_PATH, record)
 
 
 def tool_list() -> list[dict]:
@@ -327,6 +328,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/oauth/jwks":
             self._send(200, {"keys": [_obo_jwk]})
+            return
+        if self.path == "/audit/jwks":
+            self._send(200, {"keys": [public_audit_jwk()]})
             return
         if self.path == "/product":
             self._send(200, snapshot(RULES))

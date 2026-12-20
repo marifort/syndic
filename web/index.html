@@ -17,7 +17,7 @@
         <button type="button" role="tab" id="tab-policy" aria-controls="panel-policy" aria-selected="false">Policy</button>
         <button type="button" role="tab" id="tab-product" aria-controls="panel-product" aria-selected="false">Product</button>
       </div>
-      <label class="who" for="screen-person">Person
+      <label class="who" for="screen-person" id="person-menu">Person
         <select id="screen-person">
           <option value="alice" selected>alice · accounts payable</option>
           <option value="bob">bob · engineering</option>
@@ -26,6 +26,11 @@
           <option value="auditor">auditor · decisions</option>
         </select>
       </label>
+      <div class="who" id="login-box" hidden>
+        <span id="login-who">Not signed in</span>
+        <a class="jump" id="login-link" href="/login">Login</a>
+        <a class="jump" id="logout-link" href="/logout" hidden>Logout</a>
+      </div>
     </header>
 
     <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask">

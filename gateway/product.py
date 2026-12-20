@@ -32,6 +32,7 @@ PARAMETERS = [
     ("RULES_DIR", "Directory of published YAML rules.", True, "/opt/app/rules"),
     ("CONNECTORS_DIR", "Directory of connector YAML. Each file is one SELECT.", True, "/opt/app/connectors"),
     ("AUDIT_PATH", "Decision log.", True, "/opt/app/state/audit.jsonl"),
+    ("AUDIT_KEY_PATH", "Private key that signs each audit line. The public key is GET /audit/jwks.", False, "/opt/app/state/audit-private.pem"),
     ("ROLE_PATH", "Operator note of the last database role. The caller does not see this name.", False, "/opt/app/state/last_role.txt"),
     ("PAYROLL_PATH", "Payroll memo, read once at startup for the canary.", True, "/opt/app/corpus/payroll/staff-pay.md"),
     ("TRUST_DOMAIN", "SPIFFE trust domain.", True, "syndic.example"),

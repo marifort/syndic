@@ -38,6 +38,7 @@
   var parameters = document.getElementById("parameters");
   var decisions = [];
   var catalog = null;
+  var loginOn = false;
 
   function tone(value) {
     if (value === "true" || value === true) return "is-true";
@@ -46,7 +47,11 @@
   }
 
   function roleLabel(role) {
-    return (role || "").replace(/-/g, " ");
+    var value = role || "";
+    if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value)) {
+      return value;
+    }
+    return value.replace(/-/g, " ");
   }
 
   function fillSelect(select, values, selected, label) {
@@ -103,7 +108,7 @@
     Object.keys(buttons).forEach(function (name) {
       buttons[name].hidden = allowed.indexOf(name) === -1;
     });
-    var clerk = screenPerson.value === "alice";
+    var clerk = screenPerson.value === "alice" && !loginOn;
     userSelect.closest(".field").hidden = !clerk;
     roleSelect.closest(".field").hidden = !clerk;
     syncCaller();
@@ -355,9 +360,9 @@
       var role = document.createElement("span");
       var question = document.createElement("span");
       var result = document.createElement("span");
-      person.textContent = record.person || "";
+      person.textContent = record.display || record.person || "";
       role.className = "role";
-      role.textContent = record.group || "";
+      role.textContent = roleLabel(record.group || "");
       question.textContent = record.question || record.headline || "";
       result.textContent = record.payable || "";
       result.className = "result " + tone(record.payable);
@@ -388,7 +393,7 @@
     payable.className = tone(record.payable);
     var facts = [
       { label: "Person", value: record.person || "" },
-      { label: "Role", value: record.group || "" },
+      { label: "Role", value: roleLabel(record.group || "") },
       { label: "Agent", value: record.agent || "" },
       { label: "Authorization", value: record.authorization || "" },
       { label: "Ledger", value: record.ledger || "" },
@@ -416,7 +421,7 @@
       var result = document.createElement("span");
       person.textContent = record.person || "";
       role.className = "role";
-      role.textContent = record.group || "";
+      role.textContent = roleLabel(record.group || "");
       question.textContent = record.question || record.headline || "";
       result.textContent = record.payable || "";
       result.className = "result " + tone(record.payable);
@@ -1002,4 +1007,25 @@
   var opening = tabFromHash[location.hash.slice(1)] || "ask";
   screenPerson.value = personForTab(opening);
   showTab(opening, true);
+  fetch("/api/session").then(function (response) { return response.json(); }).then(function (session) {
+    if (!session.login) return;
+    loginOn = true;
+    applyPerson();
+    var menu = document.getElementById("person-menu");
+    var box = document.getElementById("login-box");
+    var who = document.getElementById("login-who");
+    var loginLink = document.getElementById("login-link");
+    var logoutLink = document.getElementById("logout-link");
+    menu.hidden = true;
+    box.hidden = false;
+    if (session.signed_in) {
+      who.textContent = (session.display || session.person) + " · " + roleLabel(session.group || "");
+      loginLink.hidden = true;
+      logoutLink.hidden = false;
+    } else {
+      who.textContent = "Not signed in";
+      loginLink.hidden = false;
+      logoutLink.hidden = true;
+    }
+  }).catch(function () {});
 })();

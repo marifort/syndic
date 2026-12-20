@@ -15,6 +15,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import error, request
 
+from gateway.ask_login import (
+    configured as login_configured,
+    cookie_header,
+    finish_login,
+    login_redirect,
+    logout,
+    session_from_cookie,
+)
 from gateway.authz_data import load_users
 from gateway.connectors import ConnectorError, reload_connectors
 from gateway.rules import load_rules, swap_rules
@@ -25,7 +33,7 @@ GATEWAY = os.environ.get("GATEWAY_URL", "http://gateway:9090").rstrip("/")
 PUBLISH = os.environ.get("PUBLISH_URL", "http://publish:8789").rstrip("/")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://host.docker.internal:11434").rstrip("/")
 CHAT_MODEL = os.environ.get("OLLAMA_CHAT_MODEL", "qwen2.5:7b")
-IDP_SECRET = os.environ["IDP_JWT_SECRET"]
+IDP_SECRET = os.environ.get("IDP_JWT_SECRET", "")
 GATEWAY_AUDIENCE = os.environ.get("GATEWAY_AUDIENCE", "pay-gateway")
 RESOURCE_AUDIENCE = os.environ.get("RESOURCE_AUDIENCE", "syndic")
 WEB_ROOT = Path(os.environ.get("WEB_ROOT", "/opt/app/web"))
@@ -140,9 +148,12 @@ def without_hops(payload: dict | None) -> dict | None:
     return {key: value for key, value in payload.items() if key != "hops"}
 
 
-def exchange(user: str, groups: list[str]) -> tuple[str | None, str, str | None, list]:
+def exchange(user: str, groups: list[str], assertion: str | None = None) -> tuple[str | None, str, str | None, list]:
     spiffe_id, svid = fetch_svid(GATEWAY_AUDIENCE)
-    assertion = mint_user_assertion(user, groups, GATEWAY_AUDIENCE, IDP_SECRET)
+    if assertion is None:
+        if not IDP_SECRET:
+            raise RuntimeError("set IDP_JWT_SECRET or sign in")
+        assertion = mint_user_assertion(user, groups, GATEWAY_AUDIENCE, IDP_SECRET)
     status, body = post_json(f"{GATEWAY}/oauth/token", {
         "grant_type": TOKEN_EXCHANGE,
         "subject_token": assertion,
@@ -256,13 +267,20 @@ def remember(record: dict) -> None:
         handle.write(json.dumps(record) + "\n")
 
 
-def present_refusal(user: str, groups: list[str], question: str, agent: str, reason: str, hops: list | None = None) -> dict:
+def _shown_name(user: str, display: str = "") -> str:
+    text = (display or "").strip()
+    return text or user
+
+
+def present_refusal(user: str, groups: list[str], question: str, agent: str, reason: str, hops: list | None = None, display: str = "") -> dict:
     short = agent.rstrip("/").split("/")[-1]
+    shown = _shown_name(user, display)
     return {
         "question": question,
         "headline": "No tool token",
         "payable": "not reached",
         "person": user,
+        "display": shown,
         "group": ", ".join(groups),
         "agent": short,
         "facts": [],
@@ -271,7 +289,7 @@ def present_refusal(user: str, groups: list[str], question: str, agent: str, rea
         "model_error": "",
         "authorization": reason,
         "ledger": "Not contacted. The model was not called.",
-        "asked": f"Asked by {user} through the AP agent",
+        "asked": f"Asked by {shown} through the AP agent",
         "hops": hops or [],
     }
 
@@ -283,21 +301,23 @@ def rule_by_id(rule_id: str) -> dict | None:
     return None
 
 
-def present_answer(user: str, groups: list[str], question: str, agent: str, policy: dict, match: dict | None, explanation: str, model_error: str, hops: list | None = None, headline: str = "", ledger: str = "Not read.") -> dict:
+def present_answer(user: str, groups: list[str], question: str, agent: str, policy: dict, match: dict | None, explanation: str, model_error: str, hops: list | None = None, headline: str = "", ledger: str = "Not read.", display: str = "") -> dict:
     short = agent.rstrip("/").split("/")[-1]
     passages = policy.get("passages") or []
     clause = passages[0]["text"] if passages else str(policy.get("reason") or "No clause returned.")
     rows = match.get("rows") if isinstance(match, dict) else None
+    shown = _shown_name(user, display)
     record = {
         "question": question,
         "person": user,
+        "display": shown,
         "group": ", ".join(groups),
         "agent": short,
         "clause": clause,
         "explanation": explanation,
         "model_error": model_error,
         "authorization": policy.get("authorization") or "",
-        "asked": f"Asked by {user} through the AP agent",
+        "asked": f"Asked by {shown} through the AP agent",
         "hops": hops or [],
         "facts": [],
         "rows": rows or [],
@@ -364,14 +384,14 @@ def _headlines(fallback: str, rows: list[dict]) -> list[str]:
     return [fallback] if fallback else []
 
 
-def ask(user: str, question: str, role: str, rule_id: str) -> dict:
+def ask(user: str, question: str, role: str, rule_id: str, assertion: str | None = None, display: str = "") -> dict:
     groups = [role]
     hops = [trace("request", user, role, "ask", "question", "allow", question)]
     try:
-        token, spiffe_id, reason, exchange_hops = exchange(user, groups)
+        token, spiffe_id, reason, exchange_hops = exchange(user, groups, assertion)
     except Exception as exc:  # noqa: BLE001
         hops.append(trace("spire", user, role, "jwt-svid", "ap-agent", "error", str(exc)))
-        record = present_refusal(user, groups, question, "ap-agent", str(exc), hops)
+        record = present_refusal(user, groups, question, "ap-agent", str(exc), hops, display)
         remember(record)
         return record
     hops.append(trace(
@@ -380,7 +400,7 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
     ))
     hops.extend(exchange_hops)
     if token is None:
-        record = present_refusal(user, groups, question, spiffe_id, reason or "exchange refused", hops)
+        record = present_refusal(user, groups, question, spiffe_id, reason or "exchange refused", hops, display)
         remember(record)
         return record
     post_json(f"{GATEWAY}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
@@ -391,7 +411,7 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
     policy, policy_err, policy_hops = tool_payload(policy_doc)
     hops.extend(policy_hops)
     if policy_err or policy is None:
-        record = present_refusal(user, groups, question, spiffe_id, policy_err or "search_policy failed", hops)
+        record = present_refusal(user, groups, question, spiffe_id, policy_err or "search_policy failed", hops, display)
         record["headline"] = "The question was refused"
         remember(record)
         return record
@@ -410,7 +430,7 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
             spiffe_id,
         ))
         if not columns:
-            record = present_refusal(user, groups, question, spiffe_id, "tools/list did not offer a filter for this tool", hops)
+            record = present_refusal(user, groups, question, spiffe_id, "tools/list did not offer a filter for this tool", hops, display)
             record["headline"] = "The question was refused"
             remember(record)
             return record
@@ -423,7 +443,7 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
         if named_error:
             record = present_answer(
                 user, groups, question, spiffe_id, policy, None, "", named_error, hops,
-                str(rule.get("when_unnamed") or ""), "Not read.",
+                str(rule.get("when_unnamed") or ""), "Not read.", display,
             )
             remember(record)
             return record
@@ -432,13 +452,13 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
             if match_err and any(phrase in match_err for phrase in ("cannot filter", "is not a column", "does not take", "did not name")):
                 where, named_error = name_rows(question, columns, match_err)
                 if named_error or not where:
-                    record = present_refusal(user, groups, question, spiffe_id, named_error or match_err, hops)
+                    record = present_refusal(user, groups, question, spiffe_id, named_error or match_err, hops, display)
                     record["headline"] = "The ledger call was refused"
                     remember(record)
                     return record
                 match, match_err = _call_match(token, svid, passages[0]["tool"], where, hops)
             if match_err or match is None:
-                record = present_refusal(user, groups, question, spiffe_id, match_err or f"{passages[0]['tool']} failed", hops)
+                record = present_refusal(user, groups, question, spiffe_id, match_err or f"{passages[0]['tool']} failed", hops, display)
                 record["headline"] = "The ledger call was refused"
                 remember(record)
                 return record
@@ -462,7 +482,7 @@ def ask(user: str, question: str, role: str, rule_id: str) -> dict:
     ))
     record = present_answer(
         user, groups, question, spiffe_id, policy, match, explanation, model_error, hops,
-        sheet_headline, sheet_ledger,
+        sheet_headline, sheet_ledger, display,
     )
     remember(record)
     return record
@@ -477,8 +497,8 @@ def product() -> dict:
     return body
 
 
-def decisions() -> list[dict]:
-    token, _spiffe, reason, _hops = exchange(*AUDITOR)
+def decisions(assertion: str | None = None, person: str = "auditor", groups: list[str] | None = None) -> list[dict]:
+    token, _spiffe, reason, _hops = exchange(person, groups or AUDITOR[1], assertion)
     if token is None:
         return [{"headline": "The access log was refused", "payable": "not reached", "authorization": reason or "", "question": "", "person": "auditor", "agent": "ap-agent", "ledger": "", "clause": "", "facts": [], "explanation": "", "model_error": ""}]
     _status, _init = post_json(f"{GATEWAY}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
@@ -526,9 +546,28 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self._json(200, {"status": "ok"})
             return
+        if path == "/api/session":
+            self._json(200, self._session_body())
+            return
+        if path == "/login":
+            self._login()
+            return
+        if path == "/callback":
+            self._callback()
+            return
+        if path == "/logout":
+            self._logout()
+            return
         if path == "/api/decisions":
             try:
-                self._json(200, {"decisions": decisions()})
+                session = self._session()
+                if login_configured() and session is None:
+                    self._json(401, {"error": "login required"})
+                    return
+                if session is not None:
+                    self._json(200, {"decisions": decisions(session["access_token"], session["sub"], session["groups"])})
+                else:
+                    self._json(200, {"decisions": decisions()})
             except Exception as exc:  # noqa: BLE001
                 self._json(500, {"error": str(exc)})
             return
@@ -598,8 +637,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             record_name = str(payload.get("record") or "").strip()
             from gateway.intake import record as record_prompt
+            session = self._session()
+            if login_configured() and session is None:
+                self._json(401, {"error": "login required"})
+                return
             try:
-                self._json(200, record_prompt(prompt, record_name))
+                if session is not None:
+                    self._json(200, record_prompt(prompt, record_name, session["sub"], session["groups"], session["access_token"]))
+                else:
+                    self._json(200, record_prompt(prompt, record_name))
             except ConnectorError as exc:
                 self._json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001
@@ -617,14 +663,26 @@ class Handler(BaseHTTPRequestHandler):
         user = str(payload.get("user") or "alice")
         question = str(payload.get("question") or "").strip()
         role = str(payload.get("role") or "").strip()
-        if user not in PEOPLE:
-            self._json(400, {"error": "unknown person"})
-            return
-        if not role:
-            role = PEOPLE[user][0]
-        if role not in ROLES:
-            self._json(400, {"error": "unknown role"})
-            return
+        assertion = None
+        display = user
+        session = self._session()
+        if login_configured():
+            if session is None:
+                self._json(401, {"error": "login required"})
+                return
+            user = str(session["sub"])
+            role = str(session["groups"][0])
+            assertion = str(session["access_token"])
+            display = str(session.get("display") or user)
+        else:
+            if user not in PEOPLE:
+                self._json(400, {"error": "unknown person"})
+                return
+            if not role:
+                role = PEOPLE[user][0]
+            if role not in ROLES:
+                self._json(400, {"error": "unknown role"})
+                return
         if not question or len(question) > 500:
             self._json(400, {"error": "question is required"})
             return
@@ -633,7 +691,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "unknown rule"})
             return
         try:
-            self._json(200, ask(user, question, role, rule_id))
+            self._json(200, ask(user, question, role, rule_id, assertion, display))
         except Exception as exc:  # noqa: BLE001
             self._json(500, {"error": str(exc)})
 
@@ -691,8 +749,62 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _session(self) -> dict | None:
+        return session_from_cookie(self.headers.get("Cookie", ""))
+
+    def _session_body(self) -> dict:
+        session = self._session()
+        if not login_configured():
+            return {"login": False, "signed_in": False}
+        if session is None:
+            return {"login": True, "signed_in": False}
+        return {
+            "login": True,
+            "signed_in": True,
+            "person": session["sub"],
+            "display": session.get("display") or session["sub"],
+            "group": session["groups"][0],
+        }
+
+    def _login(self) -> None:
+        if not login_configured():
+            self._json(404, {"error": "login is not configured"})
+            return
+        try:
+            location = login_redirect()
+        except RuntimeError as exc:
+            self._json(500, {"error": str(exc)})
+            return
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.end_headers()
+
+    def _callback(self) -> None:
+        query = self.path.partition("?")[2]
+        try:
+            cookie, err = finish_login(query)
+        except Exception:
+            self._json(401, {"error": "login token was refused"})
+            return
+        if err or cookie is None:
+            self._json(401, {"error": err or "login token was refused"})
+            return
+        self.send_response(302)
+        self.send_header("Set-Cookie", cookie_header(cookie))
+        self.send_header("Location", "/")
+        self.end_headers()
+
+    def _logout(self) -> None:
+        logout(self.headers.get("Cookie", ""))
+        self.send_response(302)
+        self.send_header("Set-Cookie", cookie_header("", clear=True))
+        self.send_header("Location", "/")
+        self.end_headers()
+
 
 def main() -> None:
+    if not login_configured() and not IDP_SECRET:
+        raise SystemExit("set IDP_JWT_SECRET or ASK_OIDC_ISSUER")
     print("syndic web on :8787", flush=True)
     ThreadingHTTPServer(("0.0.0.0", 8787), Handler).serve_forever()
 
