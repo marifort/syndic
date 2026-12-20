@@ -140,7 +140,7 @@ Vault, SPIRE, OpenFGA, Postgres, and the model server are not in the image. The 
 
 ## Open source and commercial
 
-This repository is licensed under the Apache License, Version 2.0. That grant covers everything in this tree, which is what an access team reads in order to sign off. Fitting that door to the services a customer already runs is offered separately.
+This repository is licensed under the Apache License, Version 2.0. That grant covers everything in this tree, which is what an access team reads in order to sign off. The login in front of Rules, the directory join, and a signed copy of the audit line are in [Syndic fittings](https://github.com/marifort/syndic-fittings). They are not in this image.
 
 | Open | What an access team can read |
 |------|------------------------------|
@@ -185,7 +185,7 @@ The audit file at `AUDIT_PATH` is still an unsigned JSON line. Nothing in this i
 
 One Vault login per call has not been timed under load. The fit is a question where the reviewer cares more about the dying credential than about how many questions a minute the gateway can answer.
 
-The person menu on the lab is still how the controller, the directory editor, and the auditor are chosen. A login in front of the Rules process is not in this image. The Rules process still trusts the `person` field in the request.
+The person menu on the lab is still how the controller, the directory editor, and the auditor are chosen. A login in front of the Rules process is not in this image. That login is in [Syndic fittings](https://github.com/marifort/syndic-fittings). The Rules process still trusts the `person` field in the request.
 
 The review script's issuer, the closed-port check, and the Alice question were this laptop's compose stack. They were not a customer's SPIRE, Vault, OpenFGA, or ledger.
 
@@ -194,7 +194,7 @@ The review script's issuer, the closed-port check, and the Alice question were t
 1. On the customer's issuer, set `IDP_ISSUER` and `IDP_JWKS_URL` or leave the JWKS URL unset so the gateway reads the discovery document. Leave `IDP_JWT_SECRET` unset. Exchange one person token, then run `python -m gateway check` on their Vault and their ledger. A pass stamps their person and shows the role absent from `pg_roles`.
 2. When their agent is a Kubernetes service account, set `WORKLOAD_ISSUER` and the JWKS, and run one question. The gateway's own Vault login stays a SPIFFE JWT until that login is changed on purpose.
 3. Run `examples/zero-secret-mcp/run.sh` against that same issuer, Vault, and ledger. The example as it ships still mints the person with the lab HMAC key.
-4. Leave signing of the gateway's own audit write for a later change in this image. Until then the file is plain JSON, and the place it is shipped to is the customer's.
+4. Leave signing of the gateway's own audit write for a later change in this image. Until then the file is plain JSON. A signed copy is in [Syndic fittings](https://github.com/marifort/syndic-fittings), and the place it is shipped to is the customer's.
 
 ### What not to add for the pilot
 
@@ -514,9 +514,9 @@ A projected Kubernetes service-account token is accepted beside that SPIFFE JWT.
 
 **Their identity provider replaces the shared HMAC.** [Contracts](./CONTRACTS.md) is that fitting. The lab still checks the person's assertion as HMAC-SHA256 with `IDP_JWT_SECRET`. That token needs `sub`, a non-empty `groups` list, audience `pay-gateway`, and `idtyp` `user`. A deployment sets `IDP_ISSUER`. The gateway then checks the issuer, the audience, the expiry, and the signature against the issuer's JWKS, which it caches and refreshes when a key id is unknown. `alg: none` is refused. HMAC is refused on that path, so `IDP_JWT_SECRET` stays unset. `sub` is the person id the directory uses. The group list has to be on the token. `idtyp` `app` is refused. OpenFGA still decides the tool from the person id and the agent.
 
-**Their login replaces the person menu.** The menu on port 8787 chooses the clerk, Bob, the controller, the directory editor, or the auditor, and it creates no password. Their identity provider, in front of the policy process, is that choice. A controller may draft and submit. An auditor may publish a submitted rule and may read the decision log. A directory editor may publish users, tuples, and a model proposal. The Rules tab, the fixtures, the version, and the reload stay. The Users, Tuples, and Model tabs leave once the directory and the model pipeline are theirs. That login is not in this image. Until it is, the menu is how the lab chooses the editor, and each person sees only their own screens.
+**Their login replaces the person menu.** The menu on port 8787 chooses the clerk, Bob, the controller, the directory editor, or the auditor, and it creates no password. Their identity provider, in front of the policy process, is that choice. A controller may draft and submit. An auditor may publish a submitted rule and may read the decision log. A directory editor may publish users, tuples, and a model proposal. The Rules tab, the fixtures, the version, and the reload stay. The Users, Tuples, and Model tabs leave once the directory and the model pipeline are theirs. That login is not in this image. It is in [Syndic fittings](https://github.com/marifort/syndic-fittings). Until a deployment puts that login in front of Rules, the menu is how the lab chooses the editor, and each person sees only their own screens.
 
-**A signed audit file is not in this image.** [Contracts](./CONTRACTS.md) is the write this image already does. The gateway appends one JSON line to `AUDIT_PATH` for each decision, and it is a plain file. Nothing signs a line, and no line holds a hash of the one before it, so a person who can write to that file can change it, and nothing in the file shows that. Where the log goes is the customer's choice. The usual fitting is to ship each line to a store that only appends, and to restrict who can write the file. Signing each line, or a batch, is a later piece of work and is not built.
+**A signed audit file is not in this image.** [Contracts](./CONTRACTS.md) is the write this image already does. The gateway appends one JSON line to `AUDIT_PATH` for each decision, and it is a plain file. Nothing signs a line, and no line holds a hash of the one before it, so a person who can write to that file can change it, and nothing in the file shows that. Where the log goes is the customer's choice. The usual fitting is to ship each line to a store that only appends, and to restrict who can write the file. [Syndic fittings](https://github.com/marifort/syndic-fittings) tails that file and signs a copy. The gateway file stays unsigned. Signing the gateway's own write is a later piece of work and is not built.
 
 **Their model replaces Ollama.** The gateway never calls a model. Their agent asks the model for the `where` list, sends that list to the tool, and asks the model for the sentence after `payable` is set. On a record, the model sees the sentence and the `record_invoice` tool, and it still does not see the token or the workload JWT. It does not write the insert.
 

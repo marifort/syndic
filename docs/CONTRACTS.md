@@ -22,4 +22,4 @@ Every allowed tool call, and every refusal, appends one JSON line to `AUDIT_PATH
 
 `list_decisions` reads that file and drops `lease_id` if an error line recorded one. The auditor's source is the gateway file.
 
-Shipping a copy, and signing that copy, is outside this image. A later fitting reads `AUDIT_PATH` and writes somewhere else. The gateway file stays the record the tools return. Until a line is signed, a person who can write the file can change it.
+Shipping a copy, and signing that copy, is outside this image. [Syndic fittings](https://github.com/marifort/syndic-fittings) reads `AUDIT_PATH` and writes a signed copy somewhere else. The gateway file stays the record the tools return. Until a line is signed, a person who can write the file can change it.

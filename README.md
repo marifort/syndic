@@ -23,7 +23,7 @@ flowchart LR
     MCP --> Audit
 ```
 
-The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line.
+The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line. The person who has to approve the agent can read [Syndic in five minutes](docs/SECURITY_OVERVIEW.md). It says what you can check yourself, and what the checks do not show.
 
 ## Run
 
@@ -43,7 +43,7 @@ Stop with `./scripts/down.sh`.
 
 ## Enterprise
 
-The public image checks an OIDC issuer when `IDP_ISSUER` is set, and it writes an unsigned JSON line to `AUDIT_PATH`. Fitting that door to one customer IdP, Okta or Entra, and keeping a signed copy of the audit line, is offered separately. On 19 Dec 2026 this laptop exchanged one Microsoft Entra access token: the gateway accepted that issuer, OpenFGA allowed the call, and invoice 4411 came back payable. While that issuer was set, a lab HMAC token was refused. The lab page still signs HMAC. Okta has not been the issuer under test. The gateway file stays unsigned. [Contracts](docs/CONTRACTS.md) is what this image already guarantees. [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
+The public image checks an OIDC issuer when `IDP_ISSUER` is set, and it writes an unsigned JSON line to `AUDIT_PATH`. The login in front of Rules, the directory join, and a signed copy of the audit line are in [Syndic fittings](https://github.com/marifort/syndic-fittings). They are not in this image. On 19 Dec 2026 this laptop exchanged one Microsoft Entra access token: the gateway accepted that issuer, OpenFGA allowed the call, and invoice 4411 came back payable. While that issuer was set, a lab HMAC token was refused. The lab page still signs HMAC. Okta has not been the issuer under test. The gateway file stays unsigned. [Contracts](docs/CONTRACTS.md) is what this image already guarantees. [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
 
 ## Lab
 
@@ -157,7 +157,7 @@ A new question about a connector the gateway already has is another YAML file wi
 
 ## Limits
 
-The clause is chosen by the words on the rule, not by an embedding index. `payable` is yes or no. If a match throws after Vault has minted the role, that error path does not revoke, and the role lives until the two-minute TTL. A successful match still revokes first. The audit file is unsigned. The gateway stays Python. A move to another language does not change the sign-off, which is the revoked credential and the flag.
+The clause is chosen by the words on the rule, not by an embedding index. `payable` is yes or no. If a match or a record throws after Vault has minted the role, the gateway tries to revoke that lease before it writes the error line. If that revoke itself fails, or the process is killed between the mint and the revoke, the role lives until the two-minute TTL. A successful call still revokes before the result is built. The audit file is unsigned. The gateway stays Python. A move to another language does not change the sign-off, which is the revoked credential and the flag.
 
 The lab is a dev Vault with root token `root`, Unix uid attestation, a shared HMAC identity provider, and OpenFGA on sqlite. `sys/leases/revoke` is wider than a policy you would ship. Ask, Record, and Decisions share one process. Record records as Alice. The Rules tab is the publish a customer keeps. The person menu, and the Users, Tuples, and Model tabs, are the lab. How each of those is replaced is in [Product](docs/PRODUCT.md#replacing-the-lab). A new lab start loads `policy/tuples.yaml` again and leaves `policy/users.yaml` as it is. A published rule is reloaded by the running gateway, and the published files are what the next image build copies. A file that changed also keeps its previous copy under `history/` with a UTC timestamp. The model file the next install writes is `model/authorization-model.json`. A proposal in `model/proposed.json` is not the model the running gateway evaluates.
 
