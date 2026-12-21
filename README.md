@@ -23,7 +23,22 @@ flowchart LR
     MCP --> Audit
 ```
 
-The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line. The person who has to approve the agent can read [Syndic in five minutes](docs/SECURITY_OVERVIEW.md). It says what you can check yourself, and what the checks do not show.
+The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one signed line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line. The person who has to approve the agent can read [Syndic in five minutes](docs/SECURITY_OVERVIEW.md). It says what you can check yourself, and what the checks do not show.
+
+## Guarantees and limits
+
+- **No long-lived database login in the agent.** Vault mints a role for one call and the gateway revokes it before returning the result (`examples/zero-secret-mcp/run.sh`).
+- **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. OpenFGA must allow both.
+- **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values on identifying columns; the connector holds the `SELECT`.
+- **Signed, chained audit log.** Every allow and refusal appends a signed JSON line to `AUDIT_PATH` with the SHA-256 of the previous line (`GET /audit/jwks`).
+- **Explicit limits.** If a revoke fails or the process is killed between mint and revoke, the Vault role lives until its two-minute TTL. Lab defaults (`conf/demo/`, Vault `root`, HMAC, sqlite OpenFGA) are laptop stand-ins. Full detail: [Limits](#limits).
+
+## Enterprise
+
+- **Public image:** checks an OIDC issuer when `IDP_ISSUER` is set (refusing lab HMAC and `alg: none`) and writes a signed, hash-chained JSON line to `AUDIT_PATH`. The agent obtains the person's token; the gateway verifies it and does not run the login.
+- **Verified against live issuers:** on 19 Dec 2026 this laptop exchanged a Microsoft Entra access token (`invoice 4411` came back payable; HMAC refused while the issuer was set). On 20 Dec 2026 it ran the same path with an Okta access token.
+- **External fittings:** the login in front of Rules and the directory join live in [Syndic fittings](https://github.com/marifort/syndic-fittings), outside this image.
+- **Contracts and open items:** [Contracts](docs/CONTRACTS.md) is what this image guarantees; [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
 
 ## Run
 
@@ -35,15 +50,9 @@ From this directory:
 ./scripts/bootstrap.sh
 ```
 
-Open http://127.0.0.1:8787.
+Open http://127.0.0.1:8787 (Ask/Record/Decisions) or http://127.0.0.1:8789 (Rules publish). Run the zero-secret proof with `./examples/zero-secret-mcp/run.sh`. Stop with `./scripts/down.sh`.
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed. This page does not promise a first-run time.
-
-Stop with `./scripts/down.sh`.
-
-## Enterprise
-
-The public image checks an OIDC issuer when `IDP_ISSUER` is set, and it writes a signed JSON line to `AUDIT_PATH`. The agent obtains the person's token. The gateway verifies that token and does not run the login. The login in front of Rules and the directory join are in [Syndic fittings](https://github.com/marifort/syndic-fittings). They are not in this image. On 19 Dec 2026 this laptop exchanged one Microsoft Entra access token: the gateway accepted that issuer, OpenFGA allowed the call, and invoice 4411 came back payable. While that issuer was set, a lab HMAC token was refused. On 20 Dec 2026 this laptop exchanged one Okta access token on that same path. The lab page still signs HMAC unless Ask login is configured. [Contracts](docs/CONTRACTS.md) is what this image already guarantees. [Product](docs/PRODUCT.md#where-this-stands) is what is still open.
 
 ## Lab
 
@@ -57,6 +66,9 @@ curl -s -X POST http://127.0.0.1:8787/api/ask \
   -d '{"user":"bob","role":"engineering","rule":"ap.pay","question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
 ```
 
+<details>
+<summary>Lab questions and expected answers (alice / bob)</summary>
+
 | Question | Who | What the screen records |
 |----------|-----|-------------------------|
 | Can we pay Northwind's packing-supplies invoice for 9800? | alice | Pay invoice 4411. Northwind, 9800, purchase order 900. `payable` true |
@@ -68,6 +80,8 @@ curl -s -X POST http://127.0.0.1:8787/api/ask \
 | Can we accept the consulting receipt for 50? | alice | Do not accept receipt 13. Quantity 50 exceeds the ordered 40 |
 | Can we accept the receipt for 10 with no purchase order? | alice | Do not accept receipt 14. The receipt has no purchase order |
 | Can we pay the Northwind packing supplies invoice for 9800? | bob | No tool token. The model is not called |
+
+</details>
 
 The Ask tab sends the person, the role, and the rule that are selected. Bob is the curl above. Decisions sends the auditor and lists these rows. A request with no rule, or a rule id the gateway did not load, is HTTP 400, `unknown rule`.
 

@@ -246,7 +246,7 @@ def _clause(connector: Connector, item: object) -> tuple[str, list, str]:
         return f"lower(row.{column}) = lower(%s)", [text], f"lower(row.{column}) = lower('{_quote(text)}')"
     if op == "contains" and kind == "text":
         text = _phrase(item.get("value"))
-        pattern = f"%{text.lower()}%"
+        pattern = f"%{_escape_like(text.lower())}%"
         return f"lower(row.{column}) LIKE %s", [pattern], f"lower(row.{column}) LIKE '{_quote(pattern)}'"
     raise PredicateError(f"{column} does not take {op or 'that comparison'}")
 
@@ -281,6 +281,10 @@ def _phrase(value: object) -> str:
 
 def _quote(value: str) -> str:
     return value.replace("'", "''")
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _load(root: Path) -> dict[str, Connector]:

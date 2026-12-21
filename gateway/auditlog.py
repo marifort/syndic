@@ -98,17 +98,19 @@ def verify_file(path: Path, public_key) -> str | None:
     if not path.exists():
         return None
     previous = ""
+    started = False
     for raw in path.read_text().splitlines():
         if not raw.strip():
             continue
         record, err = verify_line(raw, public_key)
         if err or record is None:
             # Older lab lines may still be unsigned. The chain starts at the
-            # first signed line.
-            if err == "audit line is unsigned":
+            # first signed line; an unsigned line after that is refused.
+            if err == "audit line is unsigned" and not started:
                 previous = hashlib.sha256(raw.encode()).hexdigest()
                 continue
             return err
+        started = True
         if record.get("prev") != previous:
             return "audit hash chain is broken"
         previous = hashlib.sha256(raw.encode()).hexdigest()

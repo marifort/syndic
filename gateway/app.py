@@ -612,6 +612,7 @@ class Handler(BaseHTTPRequestHandler):
             self._tool_error(msg_id, reason)
             return
         username = ""
+        password = ""
         lease_id = ""
         token = ""
         vault_role = connector.vault_role
@@ -691,7 +692,7 @@ class Handler(BaseHTTPRequestHandler):
             body["payable"] = "several"
             body["headline"] = " ".join(item["headline"] for item in decisions)
         encoded = json.dumps(body)
-        if any(secret and secret in encoded for secret in (username, lease_id)):
+        if any(secret and secret in encoded for secret in (username, lease_id, password)):
             self._tool_error(msg_id, "response included a secret", status=500)
             return
         record = {
