@@ -237,6 +237,37 @@ sequenceDiagram
     Ollama-->>Web: The question is outside accounts payable
 ```
 
+## Ask through a second program
+
+A read can go through two programs. The person stays the subject the whole way.
+
+On Ask, the checkbox **Ask through the planner agent** sends `"via_planner": true` on `POST /api/ask`. The screen first posts Alice's assertion to the planner at `PLANNER_URL`, which in the lab is `http://planner:8786`. That process is uid 1004. SPIRE names it `spiffe://syndic.example/workload/planner-agent`. The planner exchanges Alice's assertion and its own workload JWT. OpenFGA allows that agent on `tool:console`. The planner returns the hop-1 token and does not call `search_policy` or `match_invoice`. It has no executor tuple on those tools.
+
+The AP agent then posts that hop-1 token as `subject_token`, with its own SPIFFE JWT as `actor_token`. The gateway issues a new two-minute token. `sub` is still Alice. `act.sub` is the AP agent. The planner is nested inside `act`. The chain on the gateway log is `planner-agent -> ap-agent`. The sheet says `Asked by alice through the planner agent, then the AP agent`.
+
+The chain stops at two hops. A third program is refused with `delegation depth exceeded`. The same program cannot hop again: `actor is already in the delegation chain`. An exchanged token presented as if it were the person's assertion is still `token has already been exchanged`. Reads may reuse the two-minute token. Writes may not.
+
+## Why a write waits
+
+A read can finish on the exchanged token. A write cannot. The model fills the fields. A person approves those exact fields. The model does not hold an approval id, and it cannot approve.
+
+The first `record_invoice` call returns `pending` true, an `approval_id`, and the coerced fields. The gateway stores that approval for 120 seconds. The record binds the person, the current actor, the tool, a SHA-256 digest of the tool and the fields, and the token's `jti`. Vault is not called. The card reads `Approve these fields before the row is written`, and the credential line is `Not minted. Waiting for approval.`
+
+Approve posts `POST /api/record/approve` with that id. The gateway accepts the approval only when the person, the actor, the tool, the digest, and the `jti` all match, and only once. It then mints the write role, inserts the row, and revokes the role before the answer. Deny posts `POST /api/record/deny`. The ledger is not opened. The line is `The person denied this write. Nothing was written.`
+
+These calls are refused before a role is minted:
+
+| What changed | The refusal |
+|--------------|-------------|
+| The amount, the vendor, the purchase order, or the invoice number | `approval does not match these fields` |
+| A different exchanged token | `approval does not match this token` |
+| Approve after Deny | `approval was denied` |
+| Approve twice | `approval was already used` |
+| More than 120 seconds | `approval expired` |
+| An id the gateway does not have | `approval is unknown` |
+
+After a successful insert, the gateway records that `jti` in `/opt/app/state/used_writes.json`. Replay this write posts `POST /api/record/replay` with the same token. The refusal is `this write token was already used`. A different write gets a different token id and can still be approved. A decimal amount, such as `210`, is stored and still matches the digest. That is `test_decimal_amount_is_stored`.
+
 ## What the record screen does
 
 The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The menu, the examples, and the columns come from the `write` block on the connector. Invoice writes with `record_invoice`. A product connector that has a write block writes with `record_product`. The model reads the sentence and returns a JSON object of those columns, including null where the sentence omits a value. The screen then calls the connector's tool with that object. The gateway returns the fields and waits. The person approves or denies those exact fields. The model does not see the token or the workload JWT, and it does not write SQL. Recording a row does not set `payable`. A replay of the same write token is refused.
@@ -338,7 +369,7 @@ Ollama is a different process, on the host. The agent sends it the question and 
 
 SPIRE names the program from something the program cannot pick for itself. On this laptop that something is the Unix user id the kernel already assigned.
 
-The same image runs three jobs. The screen calls the gateway. The gateway logs in to Vault. The policy process writes rule files. A program can say anything it likes in a request. The user id is set by the container before the process starts, and the process cannot change it. SPIRE asks the kernel who is running, then issues a short-lived JWT for the identity registered to that user.
+The same image runs four jobs. The screen calls the gateway. The planner exchanges a token and stops. The gateway logs in to Vault. The policy process writes rule files. A program can say anything it likes in a request. The user id is set by the container before the process starts, and the process cannot change it. SPIRE asks the kernel who is running, then issues a short-lived JWT for the identity registered to that user.
 
 | User id | Process | SPIFFE ID | What it may do |
 |---------|---------|-----------|----------------|
@@ -626,7 +657,7 @@ The image is `syndic`. The default command is `python -m gateway`, listening on 
 
 Success is HTTP 200. The body has `access_token`, `token_type` Bearer, `expires_in` 120, and `issued_token_type` for an access token. The token's subject is the person. `act.sub` is the agent's SPIFFE ID. The audience is `syndic`. The lifetime is two minutes. `hops` is the check list.
 
-Refusal is HTTP 400, `invalid_grant`, with `error_description`. An assertion with no group, a missing actor, a wrong audience, a subject that is not a person id, an app-only token, or a token that was already exchanged stops here. OpenFGA stopping the person or the program also stops here, and that refusal is written to the audit file. Bob's line is that write.
+Refusal is HTTP 400, `invalid_grant`, with `error_description`. An assertion with no group, a missing actor, a wrong audience, a subject that is not a person id, an app-only token, or a token that was already exchanged stops here. A second program may present that exchanged token as `subject_token`. The new token keeps the person as `sub` and nests the prior actor. A third hop returns `delegation depth exceeded`. The same actor returns `actor is already in the delegation chain`. OpenFGA stopping the person or the program also stops here, and that refusal is written to the audit file. Bob's line is that write. Every exchanged token has a `jti`.
 
 `POST /mcp` is JSON-RPC. `initialize` does not check either token. The server name in the result is `syndic`, version 0.4.0. `tools/list` and `tools/call` require both headers:
 
@@ -643,7 +674,7 @@ A missing header or a token that is not on-behalf-of is HTTP 403.
 
 A match tool also takes `where`, a list of at most eight filters, each `column`, `op`, and `value`. `tools/list` publishes that list as a schema drawn from the connector, with one entry for each identifying column: the column name, the comparisons that column takes, and the type of the value. A text column takes `eq` and `contains` and a string. A number column takes `eq` and a number. A column that decides the answer is not listed. The schema says what the gateway will accept, and the gateway still checks every filter before it builds the query, so an agent that ignores the schema is refused and not obeyed. A caller can build its prompt for the model from `tools/list` alone. [Ownership](./OWNERSHIP.md) says who defines what.
 
-`record_invoice` takes `vendor` and `amount`. `po_id` and `invoice_id` are optional. The result has `recorded`, the stored fields, `on_behalf_of`, `db_application_name`, `authorization`, and `reason` when the ledger refused the row. `payable` is not in that result. The audit line says `payable` is `not evaluated`.
+`record_invoice` takes `vendor` and `amount`. `po_id` and `invoice_id` are optional. The first call, with no `approval_id`, returns `pending` true, `recorded` false, `approval_id`, `expires_in` 120, `digest`, and the coerced fields. Vault is not called. The second call sends that `approval_id`. A denied call also sends `deny` true. After approval the result has `recorded`, the stored fields, `on_behalf_of`, `db_application_name`, `authorization`, and `reason` when the ledger refused the row. `payable` is not in that result. The audit line says `payable` is `not evaluated`. A second use of the same `jti` returns `this write token was already used`.
 
 `list_decisions` takes no arguments. It returns the audit lines. If an error line recorded `lease_id`, that field is removed before the result is sent.
 

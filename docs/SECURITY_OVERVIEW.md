@@ -39,13 +39,49 @@ Syndic puts a gateway between the agent and the data. The agent does not hold th
 
 ## Adversarial checks
 
-[`tests/test_edge_cases.py`](../tests/test_edge_cases.py) runs on every push and pull request alongside [`tests/test_review.py`](../tests/test_review.py), [`tests/test_audit_login.py`](../tests/test_audit_login.py), and [`tests/test_approval_chain.py`](../tests/test_approval_chain.py) (`python -m unittest discover -s tests -v`, 42 tests total). It checks four boundaries:
+[`tests/test_edge_cases.py`](../tests/test_edge_cases.py) runs on every push and pull request alongside [`tests/test_review.py`](../tests/test_review.py), [`tests/test_audit_login.py`](../tests/test_audit_login.py), and [`tests/test_approval_chain.py`](../tests/test_approval_chain.py) (`python -m unittest discover -s tests -v`, 42 tests total). It checks these boundaries:
 
 - **Identity and delegation.** Cross-workload OBO token replay (confused deputy), RS256-to-HS256 algorithm confusion with a public PEM key, a person-token reader still refusing an already exchanged token, a second hop that nests the prior actor, a third hop refused, `sub` and `groups` smuggling (including Cyrillic homoglyphs and path/SQL characters), a same-actor hop refused, cross-trust-domain SPIFFE SVIDs, and malformed Kubernetes service-account subjects.
 - **Write approval and replay.** Approval binds the person, the actor, the tool, the field digest, and the token id. Changed fields, a reused approval, a denied approval, an expired approval, and a second use of the same write token are refused.
 - **Signed audit chain.** An unsigned line appended after signing has started, a deleted middle line, swapped lines, and verification against the wrong public key.
 - **Query and write filters.** Filtering on `decide` columns (`vendor_status`, `po_id`, `po_remaining`), SQL/type/`NaN`/`Infinity` smuggling and oversized filter lists in `where`, escaping `LIKE` wildcards (`%`, `_`, `\`) and quotes, and hostile write payloads.
 - **Mid-call failure.** A database error after Vault has minted a dynamic role still revokes the lease, records the role name, and writes a signed audit line — including when the revoke call itself fails.
+
+## The new checks
+
+[`tests/test_approval_chain.py`](../tests/test_approval_chain.py) is the suite for the three controls added on 21 Dec 2026. `python3.11 -m unittest tests.test_approval_chain -v` runs these ten. The full `python -m unittest discover -s tests -v` is 42 tests.
+
+| Test | What it refuses, or what it keeps |
+|------|-----------------------------------|
+| `test_second_hop_nests_the_prior_actor` | A planner token exchanged again by the AP agent. `sub` stays the person. The actor chain is the AP agent, then the planner. The new token has a `jti` |
+| `test_person_reader_still_refuses_an_exchanged_token` | An exchanged token presented as the person's assertion. The reason is `token has already been exchanged` |
+| `test_same_actor_cannot_hop_again` | The AP agent exchanging its own token. The reason is `actor is already in the delegation chain` |
+| `test_third_hop_is_refused` | A notes-bot hop after planner then AP agent. The reason is `delegation depth exceeded` |
+| `test_approval_binds_person_actor_tool_fields_and_token` | The first take matches the digest. The second take is `approval was already used` |
+| `test_changed_fields_or_token_are_refused` | Amount 641 is `approval does not match these fields`. A different `jti` is `approval does not match this token` |
+| `test_deny_and_expiry` | After deny, take is `approval was denied` |
+| `test_expired_approval_is_refused` | An approval whose expiry is already past is `approval expired` |
+| `test_write_jti_is_single_use` | The second `consume_write` of the same id is `this write token was already used`. A different id is accepted |
+| `test_decimal_amount_is_stored` | Amount `Decimal("210")` round-trips through the approval file and still matches the digest |
+
+The older twelve checks in [`tests/test_edge_cases.py`](../tests/test_edge_cases.py) still run beside these. A write that smuggles a boolean, a negative, `NaN`, or a SQL string is still refused by `test_write_coerce_refuses_booleans_negatives_nan_and_sql_strings` before an approval is opened.
+
+## What this laptop verified
+
+On 21 Dec 2026, after `./scripts/bootstrap.sh`, this laptop ran the 42 tests and then the lab page at http://127.0.0.1:8787.
+
+| Check | What came back |
+|-------|----------------|
+| Ask, Northwind 9800, checkbox off | `Pay invoice 4411`, `payable` true, `Asked by alice through the AP agent` |
+| The same question, checkbox on | The same headline. `Asked by alice through the planner agent, then the AP agent`. The gateway log was `planner-agent` and then `planner-agent -> ap-agent` |
+| Record invoice 4418, then Deny | Pending fields, credential `Not minted. Waiting for approval.` After Deny, `The person denied this write`. `SELECT` for id 4418 returned zero rows |
+| Record invoice 4416, then Approve | Pending first, with no row. After Approve, `Invoice 4416 recorded`, amount 640, purchase order 900. Postgres had one such row |
+| Replay this write on 4416 | `this write token was already used`. The row count stayed 1 |
+| Bob, same pay question | `No tool token`, `payable` `not reached` |
+| Auditor, Decisions | The log loaded. Bob's refusal was a row |
+| Auditor, Policy | The published rules were still on the page, including `ap.pay` version 2 |
+
+The lines those calls printed are in [Step by step](./STEP_BY_STEP.md#ask-through-the-planner-agent) and [Step by step](./STEP_BY_STEP.md#record-an-invoice). The same calls, without the browser, are in [Demo](./DEMO.md#ask) and [Demo](./DEMO.md#record).
 
 ## What the checks do not show
 

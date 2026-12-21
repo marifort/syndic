@@ -57,7 +57,21 @@ The command is the curl in [Demo](./DEMO.md), or the first button with `ap.pay` 
 
    Northwind is approved, purchase order 900 has 10000 remaining, and the invoice is 9800, so `payable` is true. The headline is the screen's sentence from that flag. The explanation is the model's. The clause is the rule file's. The body has no role name, lease id, or password.
 
-The same question with `"via_planner": true` exchanges twice. The planner, uid 1004, exchanges Alice's token. The AP agent exchanges that hop-1 token. The gateway log names the nested chain. The asked line is `Asked by alice through the planner agent, then the AP agent`. The match line is the same `match_invoice` as above.
+## Ask through the planner agent
+
+The same question, with `"via_planner": true`, or the checkbox **Ask through the planner agent**. The screen posts Alice's assertion to the planner on port 8786. That process is uid 1004. SPIRE names it `planner-agent`. It exchanges Alice's assertion and its own SPIFFE JWT, then returns that hop-1 token. The AP agent, uid 1001, exchanges the hop-1 token with its own SPIFFE JWT. The gateway issues a new token. The subject is still Alice. `act` names the AP agent, and the planner is nested inside that claim. OpenFGA allows `agent:planner-agent` on `tool:console` and has no executor tuple for it on `tool:match_invoice`. The AP agent calls the tools.
+
+The gateway log is two exchange lines, then the same `search_policy` and `match_invoice` lines as the direct ask:
+
+1. `exchanged sub=alice role=accounts-payable act=spiffe://syndic.example/workload/planner-agent chain=spiffe://syndic.example/workload/planner-agent aud=syndic`
+
+2. `exchanged sub=alice role=accounts-payable act=spiffe://syndic.example/workload/ap-agent chain=spiffe://syndic.example/workload/planner-agent -> spiffe://syndic.example/workload/ap-agent aud=syndic`
+
+3. `match_invoice rows=1 payable=true rule=ap.pay@2 role=accounts-payable vault=ap-invoice-match revoked`
+
+The body of `POST /api/ask` is the same invoice 4411 sheet. `asked` is `Asked by alice through the planner agent, then the AP agent`. `chain` is `planner-agent → ap-agent`. Vault is still minted only by uid 1003.
+
+A third hop is refused with `delegation depth exceeded`. The same actor presenting its own exchanged token again is refused with `actor is already in the delegation chain`. Presenting an exchanged token as the person's assertion is still `token has already been exchanged`.
 
 The gateway audit row for the match is the ledger fact without the secret:
 
@@ -156,7 +170,39 @@ The JSON `decisions` array is the screen's record, newest first. Bob's refusal i
 
 ## Record an invoice
 
-The person is `alice · accounts payable`. The Record menu is Invoice. The sentence is `Record invoice 4416 for Northwind, 640 dollars, purchase order 900.` The model returns the write columns. The first `POST /api/record` returns `pending` true and an `approval_id`. Vault is not called. Approve posts `/api/record/approve` with that id. The gateway then mints `ap-invoice-record`, inserts the row, and revokes the role. Replay this write posts `/api/record/replay` and is refused: `this write token was already used`. Deny posts `/api/record/deny` and writes nothing.
+The person is `alice · accounts payable`. The Record menu is Invoice. The sentence is `Record invoice 4416 for Northwind, 640 dollars, purchase order 900.` On 21 Dec 2026 this laptop ran that sentence, a deny of invoice 4418, and a replay of 4416. The gateway lines below are from that run. The approval id changes every call. The sentences do not.
+
+1. The web process asks Ollama for the JSON object. This call is not a gateway line. A sentence that names no vendor or no amount stops here. The card is "Nothing was written", "not recorded", and "Not contacted. The ledger was not opened."
+
+2. `exchanged sub=alice role=accounts-payable act=spiffe://syndic.example/workload/ap-agent chain=spiffe://syndic.example/workload/ap-agent aud=syndic`
+
+   The same exchange as an ask. OpenFGA allows Alice and the AP agent on `tool:console`.
+
+3. `POST /mcp` 200, with no gateway sentence of its own
+
+   This is `initialize`.
+
+4. `record_invoice pending approval N62joHY5fZQeB7-w1XELHiTF`
+
+   OpenFGA allows `tool:record_invoice`. The gateway coerces vendor, amount, purchase order, and invoice number, stores an approval bound to Alice, the AP agent, `record_invoice`, a digest of those fields, and the token id, and returns. Vault is not called. The approval lives 120 seconds and is single use. The file is `/opt/app/state/approvals.json`. The audit line is `decision` pending, `vault_login` false, `recorded` false, `payable` "not evaluated".
+
+5. The body `POST /api/record` returns
+
+   Headline `Approve these fields before the row is written`, `pending` true, `recorded` false, vendor northwind, amount 640, purchase order 900, invoice 4416, tool `record_invoice`, credential `Not minted. Waiting for approval.` Postgres had no row 4416 at this point.
+
+6. Approve. `record_invoice 4416 recorded=True role revoked`
+
+   `POST /api/record/approve` sends that `approval_id`. The gateway checks the person, the actor, the tool, the field digest, and the token id, then marks the approval used. It records the token id in `/opt/app/state/used_writes.json`, mints `ap-invoice-record`, checks that Northwind exists and that purchase order 900 belongs to Northwind, inserts the row, and revokes the role before the answer. The audit line is `decision` allow and `vault_login` true. `payable` is not set.
+
+7. The body `POST /api/record/approve` returns
+
+   Headline `Invoice 4416 recorded`, `recorded` true, vendor northwind, amount 640, purchase order 900, invoice 4416, workload `spiffe://syndic.example/workload/ap-agent`, ledger `Row written. Credential revoked before the result returned.` The body has no password and no lease id. `SELECT id, amount, po_id FROM invoices WHERE id = 4416` returned one row: 4416, 640, 900.
+
+8. Replay this write. `block: this write token was already used`
+
+   `POST /api/record/replay` presents the same exchanged token. The card is `The replayed write was refused`, `not recorded`, authorization `this write token was already used`. The invoice count for 4416 stayed 1.
+
+Deny is the same opening through step 4. On this run the sentence was `Record invoice 4418 for Northwind, 210 dollars, purchase order 900.` The pending line was `record_invoice pending approval lDoWTn5o3LRgPuX6cMYn4eZk`. `POST /api/record/deny` then printed `block: The person denied this write. Nothing was written.` `SELECT id FROM invoices WHERE id = 4418` returned zero rows. A changed field, a different token id, an unknown approval, or an approval older than 120 seconds is refused before Vault is called. The unit tests that name those refusals are in [Syndic in five minutes](./SECURITY_OVERVIEW.md#the-new-checks).
 
 ## Record a product
 

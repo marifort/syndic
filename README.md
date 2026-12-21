@@ -81,6 +81,9 @@ curl -s -X POST http://127.0.0.1:8787/api/ask \
 | Can we accept the packing-supplies receipt for 40? | alice | Accept receipt 12. Purchase order 900, quantity 40 of 40. Rule `ap.receive` |
 | Can we accept the consulting receipt for 50? | alice | Do not accept receipt 13. Quantity 50 exceeds the ordered 40 |
 | Can we accept the receipt for 10 with no purchase order? | alice | Do not accept receipt 14. The receipt has no purchase order |
+| Can we pay the Northwind packing supplies invoice for 9800? | alice, through the planner agent | Pay invoice 4411. Asked through the planner agent, then the AP agent |
+| Record invoice 4416 for Northwind, 640 dollars, purchase order 900. | alice | Pending until Approve. Then invoice 4416, amount 640, purchase order 900. Replay is refused |
+| Record invoice 4418, then Deny | alice | Nothing written |
 | Can we pay the Northwind packing supplies invoice for 9800? | bob | No tool token. The model is not called |
 
 </details>

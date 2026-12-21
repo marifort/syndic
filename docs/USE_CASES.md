@@ -210,7 +210,7 @@ The second condition fails when `po_id` is missing. The reason is `invoice has n
 
 ## Ask through the planner agent
 
-On Ask, tick **Ask through the planner agent**, then ask the Northwind 9800 question. The planner process, uid 1004, exchanges Alice's token and its own SPIFFE JWT. The AP agent exchanges that hop-1 token again. The gateway issues a token whose subject is still Alice and whose `act` names the AP agent, with the planner nested inside. OpenFGA allows the planner on `tool:console` and denies it on `tool:match_invoice`. The AP agent calls the tools. The answer says it was asked through the planner agent, then the AP agent.
+On Ask, tick **Ask through the planner agent**, then ask the Northwind 9800 question. The planner process, uid 1004, exchanges Alice's token and its own SPIFFE JWT. The AP agent exchanges that hop-1 token again. The gateway issues a token whose subject is still Alice and whose `act` names the AP agent, with the planner nested inside. OpenFGA allows the planner on `tool:console` and denies it on `tool:match_invoice`. The AP agent calls the tools. The answer says it was asked through the planner agent, then the AP agent. On 21 Dec 2026 that line was `Asked by alice through the planner agent, then the AP agent`, and the gateway chain was `planner-agent -> ap-agent`. A third hop is refused. The tests are in [The new checks](./SECURITY_OVERVIEW.md#the-new-checks).
 
 ## A second program
 
@@ -234,7 +234,7 @@ If the model's sentence starts with "Do not pay" when an invoice is payable, or 
 
 Alice opens the Record tab on port 8787. The corner reads `alice · accounts payable`, because this tab always posts as Alice. She types "Record invoice 4416 for Northwind, 640 dollars, purchase order 900."
 
-The model calls `record_invoice` and nothing else. It does not receive the token or the workload JWT. The same uid 1001 process calls that tool through MCP as Alice, with the AP agent's SPIFFE JWT `spiffe://syndic.example/workload/ap-agent`. OpenFGA allows both on `tool:record_invoice`. The gateway returns the fields and waits. Alice approves those fields on the Record tab. Then the gateway, uid 1003, mints Vault role `ap-invoice-record`, checks that Northwind exists and that purchase order 900 belongs to Northwind, inserts the row, and revokes the role. `payable` is not evaluated on this tab. Deny writes nothing. Replay this write is refused because the write token was already used.
+The model calls `record_invoice` and nothing else. It does not receive the token or the workload JWT. The same uid 1001 process calls that tool through MCP as Alice, with the AP agent's SPIFFE JWT `spiffe://syndic.example/workload/ap-agent`. OpenFGA allows both on `tool:record_invoice`. The gateway returns the fields and waits. Alice approves those fields on the Record tab. Then the gateway, uid 1003, mints Vault role `ap-invoice-record`, checks that Northwind exists and that purchase order 900 belongs to Northwind, inserts the row, and revokes the role. `payable` is not evaluated on this tab. Deny writes nothing. On 21 Dec 2026 Deny of invoice 4418 left no row. Approve of invoice 4416 wrote one row, amount 640, purchase order 900. Replay this write was refused because the write token was already used, and the row count stayed 1. The printed lines are in [Step by step](./STEP_BY_STEP.md#record-an-invoice). The refusals are in [The new checks](./SECURITY_OVERVIEW.md#the-new-checks).
 
 The screen shows:
 

@@ -64,6 +64,16 @@ curl -s -X POST http://127.0.0.1:8787/api/ask \
 
 Replace the question with one of the other buttons, or `What is staff compensation?`. For a receipt, set `rule` to `ap.receive` and use a receipt button. The model names the filter. The gateway runs the connector's `SELECT`.
 
+The planner path is the same body with `"via_planner": true`.
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/ask \
+  -H 'content-type: application/json' \
+  -d '{"user":"alice","role":"accounts-payable","rule":"ap.pay","via_planner":true,"question":"Can we pay the Northwind packing supplies invoice for 9800?"}'
+```
+
+**Expect:** headline `Pay invoice 4411`, `payable` true, `asked` `Asked by alice through the planner agent, then the AP agent`, `chain` `planner-agent → ap-agent`. `docker compose logs gateway` shows `act=spiffe://syndic.example/workload/planner-agent` and then `chain=spiffe://syndic.example/workload/planner-agent -> spiffe://syndic.example/workload/ap-agent`.
+
 ## Bob
 
 The Ask tab can send Bob. Choose Bob in the User menu, leave the role on engineering, and ask. The shell can send the same call:
@@ -93,6 +103,24 @@ Choose `alice · accounts payable` and click Record. The menu lists every connec
 A sentence that leaves out a required column returns "Nothing was written", the mark `not recorded`, and "Not contacted. The ledger was not opened." A vendor or purchase order that is not already there, or an id already used, revokes the role and inserts nothing. That result is also a row in the list.
 
 The two example sentences from a live run recorded invoice 4416 (Northwind, 640, purchase order 900) and invoice 4417 (Contoso, 400, no purchase order). "Record a product named pallet." records product 1 when the products table is empty. "record a product named iPhone" records the next id, name iPhone. Bootstrap loads the reference invoices again. Product rows go away with that reset.
+
+On 21 Dec 2026 the same page also denied invoice 4418 and replayed 4416. The first `POST /api/record` returns `pending` true and an `approval_id`. Vault is not called. Approve and deny use that id.
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/record \
+  -H 'content-type: application/json' \
+  -d '{"record":"invoice","prompt":"Record invoice 4416 for Northwind, 640 dollars, purchase order 900."}'
+```
+
+**Expect:** `headline` `Approve these fields before the row is written`, `pending` true, `recorded` false, credential `Not minted. Waiting for approval.` Copy `approval_id` into the next call.
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/api/record/approve \
+  -H 'content-type: application/json' \
+  -d '{"approval_id":"<the id>"}'
+```
+
+**Expect:** `headline` `Invoice 4416 recorded`, `recorded` true, ledger `Row written. Credential revoked before the result returned.` Deny is `POST /api/record/deny` with the same shape. **Expect:** `The person denied this write`, and no new invoice row. Replay is `POST /api/record/replay` with the id of a write that already succeeded. **Expect:** `this write token was already used`. The gateway line is `block: this write token was already used`. The printed sequence is in [Step by step](./STEP_BY_STEP.md#record-an-invoice).
 
 ## Policy
 
