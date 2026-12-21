@@ -31,6 +31,7 @@ The person arrives as a token from the IdP. The agent exchanges that token and i
 - **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. OpenFGA must allow both.
 - **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values on identifying columns; the connector holds the `SELECT`.
 - **Signed, chained audit log.** Every allow and refusal appends a signed JSON line to `AUDIT_PATH` with the SHA-256 of the previous line (`GET /audit/jwks`).
+- **Adversarial boundary checks.** 32 unit tests run in CI (`python -m unittest discover -s tests -v`), including [12 adversarial checks](tests/test_edge_cases.py) for confused-deputy OBO replay, RS256/HS256 algorithm confusion, audit-chain tampering, SQL/LIKE filter smuggling, and mid-call Vault lease revocation. Summary: [Adversarial checks](docs/SECURITY_OVERVIEW.md#adversarial-checks).
 - **Explicit limits.** If a revoke fails or the process is killed between mint and revoke, the Vault role lives until its two-minute TTL. Lab defaults (`conf/demo/`, Vault `root`, HMAC, sqlite OpenFGA) are laptop stand-ins. Full detail: [Limits](#limits).
 
 ## Enterprise

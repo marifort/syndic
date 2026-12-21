@@ -153,7 +153,7 @@ The proofs the access team signs off are in the gateway: who asked, which progra
 
 ## Where this stands
 
-This is the state of the image on 19 Dec 2026. The review on 18 Dec 2026 is still the issuer, fail-closed, and check run. [Demo](./DEMO.md#review) is that script. [Check](./CHECK.md) is the operator command it runs. The two fittings a deployment uses without changing the call are in [Contracts](./CONTRACTS.md): the person's token, and the audit line. Both are environment and a file.
+This is the state of the image on 21 Dec 2026. The review on 18 Dec 2026 is still the issuer, fail-closed, and check run. [Demo](./DEMO.md#review) is that script. [Check](./CHECK.md) is the operator command it runs. The two fittings a deployment uses without changing the call are in [Contracts](./CONTRACTS.md): the person's token, and the audit line. Both are environment and a file.
 
 ### What is in the image
 
@@ -175,7 +175,7 @@ On 19 Dec 2026 this laptop pointed the gateway at a Microsoft Entra issuer, left
 
 On 20 Dec 2026 this laptop pointed the gateway at a lab Okta authorization server, left the HMAC key unset, and exchanged one Okta access token for the AP agent. OpenFGA allowed the call. `match_invoice` returned `Pay invoice 4411`. The ledger session was stamped with the Okta person id. While that issuer was set, a lab HMAC token was refused with `HMAC is refused`. The lab HMAC path was then put back, and Alice's question passed again. That run was a lab org, not a customer's issuer.
 
-Thirteen unit tests passed, and `docker build -t syndic .` produced an image. `.github/workflows/ci.yml` runs those two jobs on a push or a pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` and both succeeded. This laptop ran the same two jobs.
+32 unit tests now run in `tests/` (`test_review.py`, `test_audit_login.py`, and `test_edge_cases.py`), covering issuer checks, signed audit chain tampering, Ask login cookies, confused-deputy and algorithm-confusion refusals, SQL/`LIKE` filter boundaries, and mid-call Vault lease revocation, and `docker build -t syndic .` produces the image. `.github/workflows/ci.yml` runs those two jobs on every push and pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` (when the suite had 13 tests) and both succeeded; on 21 Dec 2026 this laptop ran all 32 tests.
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed.
 
@@ -455,6 +455,7 @@ The gateway process reads these variables. The lab compose file sets them. A cus
 | `JWKS_PATH` | SPIRE's JWT public keys. The gateway uses them to verify the agent's workload JWT |
 | `RULES_DIR` | The directory of YAML rules. The image default is `/opt/app/rules` |
 | `AUDIT_PATH` | The decision log |
+| `AUDIT_KEY_PATH` | The private key that signs each audit line. Unset, the first start writes `/opt/app/state/audit-private.pem`. `GET /audit/jwks` publishes the public key |
 | `ROLE_PATH` | The operator's note of the last database role name |
 | `PAYROLL_PATH` | The payroll memo, read at startup for the canary |
 | `TRUST_DOMAIN` | `syndic.example` in the reference |

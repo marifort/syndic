@@ -33,6 +33,16 @@ Syndic puts a gateway between the agent and the data. The agent does not hold th
 | What was decided and why | The gateway's audit file, and the `list_decisions` tool. It records allowed calls, OpenFGA refusals, and refused sign-ins, including a forged person token and an unregistered workload |
 | That each leg works on your own services | `python -m gateway check`. A pass mints the role, runs the query, stamps the session with the person, and shows the role absent from `pg_roles`. [Check](./CHECK.md) is the full account |
 | Vault or OpenFGA is down | The call is refused. The audit line says `Vault is unavailable. The call is refused.` or the OpenFGA sentence. `python -m gateway check` prints the same refusal. `GET /health` stays up |
+| Adversarial boundary checks | `python -m unittest discover -s tests -v` (32 tests in CI, including 12 adversarial checks in [`tests/test_edge_cases.py`](../tests/test_edge_cases.py)) |
+
+## Adversarial checks
+
+[`tests/test_edge_cases.py`](../tests/test_edge_cases.py) runs on every push and pull request alongside [`tests/test_review.py`](../tests/test_review.py) and [`tests/test_audit_login.py`](../tests/test_audit_login.py) (`python -m unittest discover -s tests -v`, 32 tests total). It checks four boundaries:
+
+- **Identity and delegation.** Cross-workload OBO token replay (confused deputy), RS256-to-HS256 algorithm confusion with a public PEM key, re-exchanging an already exchanged token under an OIDC issuer, `sub` and `groups` smuggling (including Cyrillic homoglyphs and path/SQL characters), forged `act` claims, cross-trust-domain SPIFFE SVIDs, and malformed Kubernetes service-account subjects.
+- **Signed audit chain.** An unsigned line appended after signing has started, a deleted middle line, swapped lines, and verification against the wrong public key.
+- **Query and write filters.** Filtering on `decide` columns (`vendor_status`, `po_id`, `po_remaining`), SQL/type/`NaN`/`Infinity` smuggling and oversized filter lists in `where`, escaping `LIKE` wildcards (`%`, `_`, `\`) and quotes, and hostile write payloads.
+- **Mid-call failure.** A database error after Vault has minted a dynamic role still revokes the lease, records the role name, and writes a signed audit line — including when the revoke call itself fails.
 
 ## What the checks do not show
 
