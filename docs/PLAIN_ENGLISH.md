@@ -69,7 +69,7 @@ The lab screen and the gateway both mount `./rules` and both read `RULES_DIR`. T
 | Rule file | The selected rule's words choose the clause or the decline. The selected rule's hit policy sets `payable` |
 | Connector | The `SELECT`, the identifying columns, the decision columns, the Vault role, and the field labels. The file is `connectors/<name>.yaml`. The caller does not send SQL |
 | MCP | `POST /mcp` speaks JSON-RPC. `initialize`, then `tools/list` or `tools/call`. The tools are `search_policy`, `match_invoice`, `match_receipt`, `record_invoice`, and `list_decisions`. There is no tool that sends a payment |
-| SPIFFE | The lab screen is uid 1001, so the JWT-SVID is `spiffe://syndic.example/workload/ap-agent`. The gateway is uid 1003. uid 1002 is the notes bot. Root is not named. [Why the user id names the program](#why-the-user-id-names-the-program) |
+| SPIFFE | The lab screen is uid 1001, so the JWT-SVID is `spiffe://syndic.example/workload/ap-agent`. The gateway is uid 1003. uid 1002 is the notes bot. uid 1004 is the planner agent. Root is not named. [Why the user id names the program](#why-the-user-id-names-the-program) |
 | On-behalf-of | `POST /oauth/token` takes the person's assertion and that SVID. The tool token has `sub` set to the person, `act` set to the agent, and `aud` `syndic`. MCP's `Authorization` header is that token. The SVID is `X-Workload-SVID` |
 | OpenFGA | A program may exchange a token only when it has an `executor` tuple on `tool:console`. Each tool checks its own executor tuple again. There is no hardcoded list of SPIFFE IDs in the exchange. The notes bot has no executor tuple, so it stops at the door |
 | Vault | A match or a record logs in only as `spiffe://syndic.example/workload/pay-gateway`, audience `vault.syndic.example`. Vault mints the role named by the connector, or `ap-invoice-record` for an insert. The gateway sets `application_name` to the person, uses the role, revokes the lease, and then builds the tool result |
@@ -239,7 +239,7 @@ sequenceDiagram
 
 ## What the record screen does
 
-The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The menu, the examples, and the columns come from the `write` block on the connector. Invoice writes with `record_invoice`. A product connector that has a write block writes with `record_product`. The model reads the sentence and returns a JSON object of those columns, including null where the sentence omits a value. The screen then calls the connector's tool with that object. The model does not see the token or the workload JWT, and it does not write SQL. Recording a row does not set `payable`.
+The Record tab posts a sentence to the same process, `web.py`, on port 8787. That process is the AP agent, uid 1001. The menu, the examples, and the columns come from the `write` block on the connector. Invoice writes with `record_invoice`. A product connector that has a write block writes with `record_product`. The model reads the sentence and returns a JSON object of those columns, including null where the sentence omits a value. The screen then calls the connector's tool with that object. The gateway returns the fields and waits. The person approves or denies those exact fields. The model does not see the token or the workload JWT, and it does not write SQL. Recording a row does not set `payable`. A replay of the same write token is refused.
 
 ```mermaid
 flowchart LR
@@ -257,6 +257,9 @@ flowchart LR
     Web -->|"JWT-SVID audience pay-gateway"| Spire
     Web -->|"exchange, then MCP"| Gw
     Gw -->|"check tool:record_invoice"| FGA
+    Gw -->|"pending fields, no Vault yet"| Web
+    Browser -->|"Approve write"| Web
+    Web -->|"approve, then MCP"| Gw
     Gw -->|"JWT-SVID audience vault.syndic.example"| Spire
     Gw -->|"login as pay-gateway"| Vault
     Vault -->|"role ap-invoice-record"| Pg
@@ -290,6 +293,10 @@ sequenceDiagram
     Note over Gw: initialize does not check either token
     Web->>Gw: tools/call record_invoice
     Gw->>FGA: user:alice asker, and agent:ap-agent executor, on tool:record_invoice
+    Gw-->>Web: pending true, approval_id, the coerced fields. Vault is not called
+    Web-->>Browser: Approve these fields before the row is written
+    Browser->>Web: POST /api/record/approve, that approval_id
+    Web->>Gw: tools/call record_invoice, with the approval_id
     Gw->>Spire: Fetch JWT, audience vault.syndic.example, as uid 1003
     Spire-->>Gw: JWT-SVID, sub spiffe://syndic.example/workload/pay-gateway
     Gw->>Vault: POST /v1/auth/jwt/login, role pay-gateway
@@ -304,9 +311,12 @@ sequenceDiagram
     Gw-->>Web: recorded true, vendor, amount, on_behalf_of alice
     Note over Web: The body has no password, role name, or lease id. payable is not evaluated
     Web-->>Browser: Invoice 4416 recorded. Credential revoked before this result
+    Browser->>Web: Replay this write
+    Web->>Gw: the same write token
+    Gw-->>Web: this write token was already used
 ```
 
-On this run the model returned the fields and the screen called `record_invoice`. Northwind is in the ledger, purchase order 900 belongs to Northwind, and 4416 was free, so the row was inserted. A sentence with no vendor or no amount stops before SPIRE. The ledger is not opened. The card then reads "Nothing was written" and "not recorded". A vendor or purchase order that is not already in the ledger, or an invoice number that is already used, still mints the role, revokes it, and inserts nothing. A product sentence follows the same path with `record_product`. The worked files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step).
+On this run the model returned the fields and the screen called `record_invoice`. The gateway waited. Alice approved those fields. Northwind is in the ledger, purchase order 900 belongs to Northwind, and 4416 was free, so the row was inserted. A sentence with no vendor or no amount stops before SPIRE. The ledger is not opened. The card then reads "Nothing was written" and "not recorded". Deny writes nothing. A vendor or purchase order that is not already in the ledger, or an invoice number that is already used, still mints the role after approval, revokes it, and inserts nothing. Replay this write is refused. A product sentence follows the same path with `record_product`. The worked files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step).
 
 ## What Ollama does
 
@@ -335,6 +345,7 @@ The same image runs three jobs. The screen calls the gateway. The gateway logs i
 | 1001 | Lab screen, `python -m gateway demo`, port 8787 | `spiffe://syndic.example/workload/ap-agent` | Call the gateway for a person in accounts payable. Ask, Record, Decisions, and Policy are tabs in this one process |
 | 1003 | Gateway, `python -m gateway`, port 9090, not published on the host | `spiffe://syndic.example/workload/pay-gateway` | Log in to Vault and mint a database role. This is the only process that can |
 | 1002 | No container. Bootstrap only registers the id | `spiffe://syndic.example/workload/notes-bot` | Nothing. The id exists so a second program is refused. The screen never switches to it |
+| 1004 | Planner, `python -m gateway planner`, port 8786, not published on the host | `spiffe://syndic.example/workload/planner-agent` | Exchange the person's token. OpenFGA lets it enter. It cannot call a ledger tool |
 | root | Policy process, `python -m gateway publish`, port 8789 | none | Write rule files and talk to OpenFGA. SPIRE has no entry for uid 0, so this process receives no token |
 
 The person and the program stay separate. Alice is named in her own assertion. The token SPIRE issues names only the software that is calling. OpenFGA checks both: this person may ask, and this program may execute the tool. Vault accepts a login only from `pay-gateway`, so the screen at uid 1001 cannot mint a database password by calling Vault itself.
@@ -397,6 +408,7 @@ sequenceDiagram
 | bob, group engineering | membership in engineering | `tool:console`, so the exchange stops |
 | agent ap-agent | executor on those tools, reader agent on `corpus:ap` | reader agent on `corpus:payroll` |
 | agent notes-bot | a SPIFFE ID for uid 1002 | executor on `tool:console`, and so also on `tool:match_invoice` and `tool:match_receipt`. The screen process is uid 1001, so this ID is not the one the browser uses |
+| agent planner-agent | executor on `tool:console` | every ledger tool. It may enter the chain. The AP agent still has to call the tool |
 
 The group string on the assertion has to be present. OpenFGA, looking up `user:alice` and `agent:ap-agent`, decides the tool. Bob's group is engineering. He is not a member of a group on `tool:console`, so he receives no tool token. The notes bot is a different refusal: the person may be allowed, and `agent:notes-bot` still cannot use `tool:console`, because that executor tuple was never written.
 
@@ -567,7 +579,7 @@ Bootstrap deletes `.state/`, deletes the sqlite file, and loads `policy/tuples.y
 - Bob never receives a tool token. The model is not called. `payable` stays `not reached`. The gateway writes an audit line with `decision` block and `vault_login` false.
 - A question about staff pay returns no passage. `payroll_opened` is false. Vault is not called.
 - If OpenFGA ever granted a payroll reader, `search_policy` would refuse to run rather than open the memo.
-- The tools require an on-behalf-of token whose audience is `syndic`, whose actor is the workload header, and a workload JWT for audience `pay-gateway`. An assertion minted for `pay-gateway` fails that check. A token that has already been exchanged cannot be exchanged again.
+- The tools require an on-behalf-of token whose audience is `syndic`, whose actor is the workload header, and a workload JWT for audience `pay-gateway`. An assertion minted for `pay-gateway` fails that check. A token that has already been exchanged cannot be presented as the person's assertion. A second program may exchange it once more. A third hop is refused.
 - Vault's login role is bound to `spiffe://syndic.example/workload/pay-gateway`. The AP agent's own JWT is a different subject.
 - After a successful match, the dynamic role is gone from Postgres. The password was not in the JSON the screen returned. The same is true after a receipt match and after a record.
 - A record sentence with no vendor or no amount never calls the gateway. A vendor, a purchase order, or an invoice number the ledger rejects still revokes `ap-invoice-record` before the answer returns.

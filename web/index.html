@@ -54,6 +54,9 @@
                 <option value="access">access</option>
               </select>
             </label>
+            <label class="field check" for="via-planner">Chain
+              <span class="check-row"><input id="via-planner" name="via_planner" type="checkbox"> Ask through the planner agent</span>
+            </label>
           </div>
           <label class="kicker" for="question">Question</label>
           <div class="ask-row">
@@ -101,6 +104,18 @@
         <h2 id="ex-label">Examples</h2>
         <div class="prompts" id="record-prompts" role="group" aria-labelledby="ex-label"></div>
         <p class="status" id="record-status" hidden></p>
+        <article class="sheet" id="record-pending" hidden>
+          <div class="verdict">
+            <p class="headline" id="pending-headline">Approve these fields before the row is written</p>
+            <p class="flag">write <span class="is-muted">pending</span></p>
+          </div>
+          <dl class="facts" id="pending-facts"></dl>
+          <p class="quiet" id="pending-note">The model filled the fields. A person has to approve them. The model cannot approve.</p>
+          <div class="ask-row pending-actions">
+            <button type="button" id="record-approve">Approve write</button>
+            <button type="button" id="record-deny">Deny</button>
+          </div>
+        </article>
       </section>
       <section class="group" id="record-results" aria-labelledby="record-results-title" hidden>
         <h2 id="record-results-title">Recorded rows</h2>

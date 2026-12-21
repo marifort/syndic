@@ -31,7 +31,8 @@ The person arrives as a token from the IdP. The agent exchanges that token and i
 - **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. OpenFGA must allow both.
 - **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values on identifying columns; the connector holds the `SELECT`.
 - **Signed, chained audit log.** Every allow and refusal appends a signed JSON line to `AUDIT_PATH` with the SHA-256 of the previous line (`GET /audit/jwks`).
-- **Adversarial boundary checks.** 32 unit tests run in CI (`python -m unittest discover -s tests -v`), including [12 adversarial checks](tests/test_edge_cases.py) for confused-deputy OBO replay, RS256/HS256 algorithm confusion, audit-chain tampering, SQL/LIKE filter smuggling, and mid-call Vault lease revocation. Summary: [Adversarial checks](docs/SECURITY_OVERVIEW.md#adversarial-checks).
+- **Write approval, single-use write tokens, and a two-agent chain.** Record waits for the person to approve the exact fields. A write token id is used once. Ask can run through the planner agent and then the AP agent. Nested `act` claims keep the person as `sub`.
+- **Adversarial boundary checks.** 42 unit tests run in CI (`python -m unittest discover -s tests -v`), including [12 adversarial checks](tests/test_edge_cases.py) for confused-deputy OBO replay, RS256/HS256 algorithm confusion, audit-chain tampering, SQL/LIKE filter smuggling, and mid-call Vault lease revocation, plus [approval, replay, and chain checks](tests/test_approval_chain.py). Summary: [Adversarial checks](docs/SECURITY_OVERVIEW.md#adversarial-checks).
 - **Explicit limits.** If a revoke fails or the process is killed between mint and revoke, the Vault role lives until its two-minute TTL. Lab defaults (`conf/demo/`, Vault `root`, HMAC, sqlite OpenFGA) are laptop stand-ins. Full detail: [Limits](#limits).
 
 ## Enterprise
@@ -98,7 +99,7 @@ The product, who it is for, and what ships in the image are in [Product](docs/PR
 
 The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is where a controller submits the file and an auditor publishes it. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files for the services you already run. What is open is in [Product](docs/PRODUCT.md#open-source-and-commercial).
 
-The lab runs that image three times. `syndic-gateway-1` is `gateway`, uid 1003, on port 9090 inside the lab and not published on the host. `syndic-publish-1` is `publish`, as root, at http://127.0.0.1:8789. `syndic-web-1` is `demo`, uid 1001, at http://127.0.0.1:8787. Ask, Record, Decisions, and Policy are tabs on that page. Policy is forwarded to the publish process. SPIRE names the process from the uid, so the lab screen is the AP agent and the gateway container is `pay-gateway`. The policy process is not named. The lab screen stays the demo of the AP agent. A customer's agent takes its calls, and the Rules process stays.
+The lab runs that image four times. `syndic-gateway-1` is `gateway`, uid 1003, on port 9090 inside the lab and not published on the host. `syndic-planner-1` is `planner`, uid 1004, on port 8786 inside the lab. `syndic-publish-1` is `publish`, as root, at http://127.0.0.1:8789. `syndic-web-1` is `demo`, uid 1001, at http://127.0.0.1:8787. Ask, Record, Decisions, and Policy are tabs on that page. Policy is forwarded to the publish process. SPIRE names the process from the uid, so the lab screen is the AP agent, the planner container is `planner-agent`, and the gateway container is `pay-gateway`. The policy process is not named. The lab screen stays the demo of the AP agent. A customer's agent takes its calls, and the Rules process stays.
 
 ```bash
 docker build -t syndic .
@@ -109,7 +110,8 @@ docker build -t syndic .
 | `python -m gateway` | Product. Gateway on :9090. This is the default |
 | `python -m gateway check` | Run as the gateway. Mints each Vault role, runs its query, and revokes the login. [Check](docs/CHECK.md) is the full account |
 | `python -m gateway publish` | Product configuration on :8789. The Rules tab publishes a rule into the running gateway. Users, tuples, and the model tab are the lab |
-| `python -m gateway demo` | Demo. Ask, Record, and Decisions on :8787. Record fills an invoice from a prompt. The model does not hold the credential |
+| `python -m gateway demo` | Demo. Ask, Record, and Decisions on :8787. Record fills an invoice from a prompt and waits for Approve. The model does not hold the credential |
+| `python -m gateway planner` | Lab planner agent on :8786. It exchanges the person's token and does not call ledger tools |
 | `python -m gateway install` | Lab setup. Writes the OpenFGA model and the tuples from `policy/tuples.yaml`, then checks them |
 
 A customer runs the gateway, and the policy process for the Rules tab, against their own identity provider, workload identity, OpenFGA store, and ledger. Rules are mounted at `RULES_DIR`. The reference rules ship in the image at `/opt/app/rules`. What the laptop runs instead, and how each piece is replaced, is in [Product](docs/PRODUCT.md#the-lab). What the caller sends, and what comes back, is in [Plain English](docs/PLAIN_ENGLISH.md).
@@ -157,7 +159,7 @@ docker compose exec -T postgres psql -U payables -d payables -c \
 | Who may call | `model/authorization-model.json`, `policy/tuples.yaml`, and `policy/users.yaml`. `scripts/setup_fga.py` loads the tuples. The policy screen publishes a later change into the running store. The ask screen lists the user file |
 | Ledger | Postgres. The connector file holds the SELECT. When that file has a write, it also holds the columns, the checks, and the INSERT the Record screen uses. The model does not write SQL |
 | Credential | Vault role `pay-gateway`, bound to `spiffe://syndic.example/workload/pay-gateway` |
-| Program | SPIRE. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is the notes bot |
+| Program | SPIRE. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is the notes bot, uid 1004 is the planner agent |
 | Explanation | `qwen2.5:7b` through Ollama. It sees tool results. It does not see the token or the workload JWT |
 | Build and start | `scripts/bootstrap.sh`. It builds the image, joins SPIRE, applies `db/migrations` with dbmate, and runs the two setup scripts |
 | New model | `scripts/add_model.sh` writes the migration, the Vault role, and the connector, then stops. `scripts/demo/add_all.sh` adds a vehicle, a warehouse, and a contract, including the tuples and a name-present rule. [Demo entities](docs/NEW_MODEL.md#demo-entities) is that walk. [Vehicle, step by step](docs/NEW_MODEL.md#vehicle-step-by-step) is the vehicle by hand. The Connectors tab edits the connector file |

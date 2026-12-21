@@ -35,7 +35,7 @@ write:
   vault_role: ap-invoice-record
   table: invoices
   description: Insert one invoice. The vendor must already be in the ledger. A purchase order, when given, must belong to that vendor. This does not pay the invoice.
-  intro: The model fills in the invoice. The gateway writes the row through MCP, as the AP agent, with a Vault credential it revokes before the answer returns. This screen does not pay the invoice.
+  intro: The model fills in the invoice. A person approves those fields. Then the gateway writes the row through MCP, as the AP agent, with a Vault credential it revokes before the answer returns. This screen does not pay the invoice.
   headline: Invoice {invoice_id} recorded
   probe: SELECT id FROM vendors LIMIT 1
   examples:

@@ -30,6 +30,7 @@ from gateway.spiffe import fetch_svid
 from gateway.tokens import TOKEN_EXCHANGE, mint_user_assertion
 
 GATEWAY = os.environ.get("GATEWAY_URL", "http://gateway:9090").rstrip("/")
+PLANNER = os.environ.get("PLANNER_URL", "http://planner:8786").rstrip("/")
 PUBLISH = os.environ.get("PUBLISH_URL", "http://publish:8789").rstrip("/")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://host.docker.internal:11434").rstrip("/")
 CHAT_MODEL = os.environ.get("OLLAMA_CHAT_MODEL", "qwen2.5:7b")
@@ -148,21 +149,44 @@ def without_hops(payload: dict | None) -> dict | None:
     return {key: value for key, value in payload.items() if key != "hops"}
 
 
-def exchange(user: str, groups: list[str], assertion: str | None = None) -> tuple[str | None, str, str | None, list]:
+def person_assertion(user: str, groups: list[str], assertion: str | None = None) -> str:
+    if assertion is not None:
+        return assertion
+    if not IDP_SECRET:
+        raise RuntimeError("set IDP_JWT_SECRET or sign in")
+    return mint_user_assertion(user, groups, GATEWAY_AUDIENCE, IDP_SECRET)
+
+
+def exchange(
+    user: str,
+    groups: list[str],
+    assertion: str | None = None,
+    via_planner: bool = False,
+) -> tuple[str | None, str, str | None, list]:
+    subject = person_assertion(user, groups, assertion)
+    hops: list = []
+    if via_planner:
+        status, delegated = post_json(f"{PLANNER}/delegate", {"subject_token": subject})
+        hops.extend(delegated.get("hops") if isinstance(delegated.get("hops"), list) else [])
+        if status != 200 or not delegated.get("access_token"):
+            reason = str(delegated.get("error_description") or delegated.get("error") or f"planner http {status}")
+            return None, str(delegated.get("actor") or "planner-agent"), reason, hops
+        subject = str(delegated.get("access_token") or "")
+        hops.append(trace(
+            "planner", user, groups[0] if groups else "", "delegate", "planner-agent", "allow",
+            "Planner exchanged the person's token. The AP agent will exchange that hop.",
+            str(delegated.get("actor") or ""),
+        ))
     spiffe_id, svid = fetch_svid(GATEWAY_AUDIENCE)
-    if assertion is None:
-        if not IDP_SECRET:
-            raise RuntimeError("set IDP_JWT_SECRET or sign in")
-        assertion = mint_user_assertion(user, groups, GATEWAY_AUDIENCE, IDP_SECRET)
     status, body = post_json(f"{GATEWAY}/oauth/token", {
         "grant_type": TOKEN_EXCHANGE,
-        "subject_token": assertion,
+        "subject_token": subject,
         "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
         "actor_token": svid,
         "actor_token_type": "urn:ietf:params:oauth:token-type:jwt",
         "audience": RESOURCE_AUDIENCE,
     })
-    hops = body.get("hops") if isinstance(body.get("hops"), list) else []
+    hops.extend(body.get("hops") if isinstance(body.get("hops"), list) else [])
     if status != 200:
         reason = str(body.get("error_description") or body.get("error") or f"exchange http {status}")
         return None, spiffe_id, reason, hops
@@ -318,6 +342,7 @@ def present_answer(user: str, groups: list[str], question: str, agent: str, poli
         "model_error": model_error,
         "authorization": policy.get("authorization") or "",
         "asked": f"Asked by {shown} through the AP agent",
+        "chain": short,
         "hops": hops or [],
         "facts": [],
         "rows": rows or [],
@@ -384,11 +409,19 @@ def _headlines(fallback: str, rows: list[dict]) -> list[str]:
     return [fallback] if fallback else []
 
 
-def ask(user: str, question: str, role: str, rule_id: str, assertion: str | None = None, display: str = "") -> dict:
+def ask(
+    user: str,
+    question: str,
+    role: str,
+    rule_id: str,
+    assertion: str | None = None,
+    display: str = "",
+    via_planner: bool = False,
+) -> dict:
     groups = [role]
     hops = [trace("request", user, role, "ask", "question", "allow", question)]
     try:
-        token, spiffe_id, reason, exchange_hops = exchange(user, groups, assertion)
+        token, spiffe_id, reason, exchange_hops = exchange(user, groups, assertion, via_planner=via_planner)
     except Exception as exc:  # noqa: BLE001
         hops.append(trace("spire", user, role, "jwt-svid", "ap-agent", "error", str(exc)))
         record = present_refusal(user, groups, question, "ap-agent", str(exc), hops, display)
@@ -484,6 +517,9 @@ def ask(user: str, question: str, role: str, rule_id: str, assertion: str | None
         user, groups, question, spiffe_id, policy, match, explanation, model_error, hops,
         sheet_headline, sheet_ledger, display,
     )
+    if via_planner:
+        record["asked"] = f"Asked by {record.get('display') or user} through the planner agent, then the AP agent"
+        record["chain"] = "planner-agent → ap-agent"
     remember(record)
     return record
 
@@ -651,6 +687,32 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._json(500, {"error": str(exc)})
             return
+        if path in {"/api/record/approve", "/api/record/deny", "/api/record/replay"}:
+            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                payload = json.loads(self.rfile.read(length).decode() or "{}")
+            except json.JSONDecodeError:
+                self._json(400, {"error": "body is not json"})
+                return
+            approval_id = str(payload.get("approval_id") or "").strip()
+            if not approval_id:
+                self._json(400, {"error": "approval_id is required"})
+                return
+            from gateway.intake import confirm, replay
+            session = self._session()
+            if login_configured() and session is None:
+                self._json(401, {"error": "login required"})
+                return
+            try:
+                if path.endswith("/replay"):
+                    self._json(200, replay(approval_id))
+                else:
+                    self._json(200, confirm(approval_id, deny=path.endswith("/deny")))
+            except ConnectorError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._json(500, {"error": str(exc)})
+            return
         if path != "/api/ask":
             self._json(404, {"error": "not found"})
             return
@@ -690,8 +752,9 @@ class Handler(BaseHTTPRequestHandler):
         if rule_by_id(rule_id) is None:
             self._json(400, {"error": "unknown rule"})
             return
+        via_planner = bool(payload.get("via_planner"))
         try:
-            self._json(200, ask(user, question, role, rule_id, assertion, display))
+            self._json(200, ask(user, question, role, rule_id, assertion, display, via_planner))
         except Exception as exc:  # noqa: BLE001
             self._json(500, {"error": str(exc)})
 
@@ -742,7 +805,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _json(self, status: int, body: dict) -> None:
-        raw = json.dumps(body).encode()
+        raw = json.dumps(body, default=str).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw)))

@@ -64,6 +64,8 @@ server entry create -parentID "${NODE_ID}" -spiffeID "spiffe://${TD}/workload/no
   -selector unix:uid:1002 -jwtSVIDTTL 120 >/dev/null
 server entry create -parentID "${NODE_ID}" -spiffeID "spiffe://${TD}/workload/pay-gateway" \
   -selector unix:uid:1003 -jwtSVIDTTL 120 >/dev/null
+server entry create -parentID "${NODE_ID}" -spiffeID "spiffe://${TD}/workload/planner-agent" \
+  -selector unix:uid:1004 -jwtSVIDTTL 120 >/dev/null
 
 echo "   Waiting until uid 1003 can fetch an SVID."
 for _ in $(seq 1 30); do
@@ -89,6 +91,6 @@ echo "8. Configuring Vault and OpenFGA."
 ./scripts/setup_vault.sh
 python3 ./scripts/setup_fga.py
 
-echo "9. Starting the gateway, the lab screen, and the policy screen."
-docker compose up -d --wait gateway web publish
+echo "9. Starting the gateway, the planner agent, the lab screen, and the policy screen."
+docker compose up -d --wait gateway planner web publish
 echo "Ask, Record, Decisions, and Policy at http://127.0.0.1:8787"

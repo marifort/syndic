@@ -22,6 +22,9 @@
 - user: agent:ap-agent
   relation: executor
   object: tool:console
+- user: agent:planner-agent
+  relation: executor
+  object: tool:console
 - user: group:accounts-payable
   relation: allowed_group
   object: tool:search_policy

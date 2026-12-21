@@ -12,10 +12,10 @@ Syndic puts a gateway between the agent and the data. The agent does not hold th
 
 1. **The agent proves which program it is.** In the lab, SPIRE gives it a workload token that lasts two minutes. A deployment can present a projected Kubernetes service-account token instead. HMAC and `alg: none` are refused.
 2. **The agent carries the person's token.** The identity provider issued it. The agent did not sign it. The lab checks an HMAC assertion. A deployment checks the issuer's published keys. `alg: none` and HMAC are refused on that path.
-3. **The gateway exchanges the two** (OAuth token exchange, RFC 8693) for a two-minute token that names the person and the program.
-4. **OpenFGA decides.** May this person use this tool? May this program act for people? Both must be yes.
-5. **The agent calls a named tool.** It sends filter values, never SQL.
-6. **The gateway gets a database login from Vault** for that one query. The query is a fixed `SELECT` in a connector file. The login can do only what its database role was granted. The gateway revokes it before it returns the answer.
+3. **The gateway exchanges the two** (OAuth token exchange, RFC 8693) for a two-minute token that names the person and the program. A second program may exchange that token again. The person stays the subject. The new actor is nested in `act`. The chain stops at two hops.
+4. **OpenFGA decides.** May this person use this tool? May this program act for people? Both must be yes. A planner agent in the lab may enter and may not call a ledger tool.
+5. **The agent calls a named tool.** It sends filter values, never SQL. A write waits. The gateway returns the coerced fields and an approval id. The person approves or denies those exact fields. The model cannot approve.
+6. **The gateway gets a database login from Vault** for that one query or that one approved write. The query is a fixed `SELECT` in a connector file. The login can do only what its database role was granted. The gateway revokes it before it returns the answer. The write token id is single use.
 7. **A published rule decides the answer**, for example whether an invoice can be paid. The model writes the sentence. It does not set the flag.
 8. **The gateway writes down** who asked, which program called, which rule and clause applied, and what the ledger said.
 
@@ -33,13 +33,16 @@ Syndic puts a gateway between the agent and the data. The agent does not hold th
 | What was decided and why | The gateway's audit file, and the `list_decisions` tool. It records allowed calls, OpenFGA refusals, and refused sign-ins, including a forged person token and an unregistered workload |
 | That each leg works on your own services | `python -m gateway check`. A pass mints the role, runs the query, stamps the session with the person, and shows the role absent from `pg_roles`. [Check](./CHECK.md) is the full account |
 | Vault or OpenFGA is down | The call is refused. The audit line says `Vault is unavailable. The call is refused.` or the OpenFGA sentence. `python -m gateway check` prints the same refusal. `GET /health` stays up |
-| Adversarial boundary checks | `python -m unittest discover -s tests -v` (32 tests in CI, including 12 adversarial checks in [`tests/test_edge_cases.py`](../tests/test_edge_cases.py)) |
+| A write waits for a person | On Record, submit a sentence. The row is not written until Approve. Deny leaves the ledger unchanged. Replay this write is refused |
+| A second agent in the chain | On Ask, tick **Ask through the planner agent**. The answer names planner-agent then ap-agent. The planner cannot call `match_invoice` itself |
+| Adversarial boundary checks | `python -m unittest discover -s tests -v` (42 tests in CI, including 12 adversarial checks in [`tests/test_edge_cases.py`](../tests/test_edge_cases.py) and the approval, replay, and chain checks in [`tests/test_approval_chain.py`](../tests/test_approval_chain.py)) |
 
 ## Adversarial checks
 
-[`tests/test_edge_cases.py`](../tests/test_edge_cases.py) runs on every push and pull request alongside [`tests/test_review.py`](../tests/test_review.py) and [`tests/test_audit_login.py`](../tests/test_audit_login.py) (`python -m unittest discover -s tests -v`, 32 tests total). It checks four boundaries:
+[`tests/test_edge_cases.py`](../tests/test_edge_cases.py) runs on every push and pull request alongside [`tests/test_review.py`](../tests/test_review.py), [`tests/test_audit_login.py`](../tests/test_audit_login.py), and [`tests/test_approval_chain.py`](../tests/test_approval_chain.py) (`python -m unittest discover -s tests -v`, 42 tests total). It checks four boundaries:
 
-- **Identity and delegation.** Cross-workload OBO token replay (confused deputy), RS256-to-HS256 algorithm confusion with a public PEM key, re-exchanging an already exchanged token under an OIDC issuer, `sub` and `groups` smuggling (including Cyrillic homoglyphs and path/SQL characters), forged `act` claims, cross-trust-domain SPIFFE SVIDs, and malformed Kubernetes service-account subjects.
+- **Identity and delegation.** Cross-workload OBO token replay (confused deputy), RS256-to-HS256 algorithm confusion with a public PEM key, a person-token reader still refusing an already exchanged token, a second hop that nests the prior actor, a third hop refused, `sub` and `groups` smuggling (including Cyrillic homoglyphs and path/SQL characters), a same-actor hop refused, cross-trust-domain SPIFFE SVIDs, and malformed Kubernetes service-account subjects.
+- **Write approval and replay.** Approval binds the person, the actor, the tool, the field digest, and the token id. Changed fields, a reused approval, a denied approval, an expired approval, and a second use of the same write token are refused.
 - **Signed audit chain.** An unsigned line appended after signing has started, a deleted middle line, swapped lines, and verification against the wrong public key.
 - **Query and write filters.** Filtering on `decide` columns (`vendor_status`, `po_id`, `po_remaining`), SQL/type/`NaN`/`Infinity` smuggling and oversized filter lists in `where`, escaping `LIKE` wildcards (`%`, `_`, `\`) and quotes, and hostile write payloads.
 - **Mid-call failure.** A database error after Vault has minted a dynamic role still revokes the lease, records the role name, and writes a signed audit line — including when the revoke call itself fails.

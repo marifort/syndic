@@ -6,7 +6,8 @@ OpenFGA must allow that person, through that workload, to enter.
 POST /mcp is the tool door. A match tool reads the ledger through the Vault
 role on its connector, evaluates the published rule, and revokes the role
 before returning. A connector write inserts one row through the Vault role
-on that write and revokes the role before returning. It does not set payable.
+on that write after the person approves the fields, and revokes the role
+before returning. It does not set payable.
 """
 from __future__ import annotations
 
@@ -25,7 +26,9 @@ from gateway.connectors import (
     ConnectorError, PredicateError, all_connectors, compile_query, connector_for, connector_for_tool,
     reload_connectors, where_schema,
 )
-from gateway.record import coerce, role_for, tool_schema, write_row
+from gateway.approval import deny_approval, open_approval, take_approval
+from gateway.record import coerce, json_values, role_for, tool_schema, write_row
+from gateway.replay import consume_write, write_seen
 from gateway.failclosed import VAULT_DOWN, block_record, refusal_reason
 from gateway.fga import decide
 from gateway.product import snapshot
@@ -35,11 +38,13 @@ from gateway.auditlog import append_signed, load_audit_key, public_audit_jwk
 from gateway.tokens import (
     TOKEN_EXCHANGE,
     JwksCache,
+    actor_chain,
     actor_matches,
     authorize_exchange,
     ensure_signing_key,
     issue_obo,
     keys_from_document,
+    read_prior_obo,
     read_subject_token,
     verify_obo,
 )
@@ -99,6 +104,13 @@ def verify_actor(token: str) -> tuple[str | None, str | None]:
     return verify_caller(
         token, _keys, GATEWAY_AUDIENCE, TRUST_DOMAIN, sa_issuer=SA_ISSUER, sa_keys=_sa_keys,
     )
+
+
+def nest_preview(actor: str, prior_act: dict | None) -> dict:
+    node: dict = {"sub": actor}
+    if prior_act:
+        node["act"] = prior_act
+    return node
 
 
 def role_of(claims: dict) -> str:
@@ -383,6 +395,11 @@ class Handler(BaseHTTPRequestHandler):
         claims, subject_err = read_subject_token(
             subject_token, IDP_SECRET, _obo_public, IDP_AUDIENCE, issuer=IDP_ISSUER, jwks=_idp_keys,
         )
+        prior_act = None
+        if subject_err == "token has already been exchanged":
+            claims, subject_err = read_prior_obo(subject_token, _obo_public, RESOURCE_AUDIENCE)
+            if claims is not None:
+                prior_act = claims.get("act") if isinstance(claims.get("act"), dict) else None
         if subject_err or claims is None:
             reason = subject_err or "invalid subject token"
             # The person is not known, because their token did not verify. The
@@ -414,14 +431,28 @@ class Handler(BaseHTTPRequestHandler):
             "token", subject, role, "exchange", requested, "allow",
             f"Assertion accepted. Audience {requested}. Actor {actor}", actor,
         ))
+        if prior_act:
+            for prior in actor_chain(claims):
+                prior_ok, prior_reason, prior_hops = decide(
+                    subject, prior, role, "asker", "executor", "allowed_group", "tool:console",
+                )
+                hops.extend(prior_hops)
+                if not prior_ok:
+                    self._refuse_exchange(subject, actor, role, prior_reason, hops)
+                    return
+            hops.append(hop(
+                "token", subject, role, "delegate", requested, "allow",
+                f"Prior actor {prior_act.get('sub')}. Current actor {actor}", actor,
+            ))
         allowed, fga_reason, fga_hops = decide(subject, actor, role, "asker", "executor", "allowed_group", "tool:console")
         hops.extend(fga_hops)
         if not allowed:
             self._refuse_exchange(subject, actor, role, fga_reason, hops)
             return
         groups = [str(item) for item in claims.get("groups") or []]
-        token = issue_obo(subject, actor, groups, RESOURCE_AUDIENCE, _obo_private)
-        print(f"exchanged sub={subject} role={role} act={actor} aud={RESOURCE_AUDIENCE}", flush=True)
+        token = issue_obo(subject, actor, groups, RESOURCE_AUDIENCE, _obo_private, prior_act=prior_act)
+        chain = " -> ".join(reversed(actor_chain({"act": nest_preview(actor, prior_act)})))
+        print(f"exchanged sub={subject} role={role} act={actor} chain={chain} aud={RESOURCE_AUDIENCE}", flush=True)
         self._send(200, {
             "access_token": token,
             "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
@@ -481,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         recording = connector_for_tool(name)
         if recording is not None:
-            self._record(msg_id, subject, actor, role, recording, arguments)
+            self._record(msg_id, subject, actor, role, recording, arguments, str(obo.get("jti") or ""))
             return
         if name in RULES:
             self._match(msg_id, subject, actor, role, RULES[name], arguments)
@@ -719,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         self._tool_ok(msg_id, body)
 
-    def _record(self, msg_id, subject: str, actor: str, role: str, connector, arguments: dict) -> None:
+    def _record(self, msg_id, subject: str, actor: str, role: str, connector, arguments: dict, jti: str) -> None:
         write = connector.write
         vault_role = role_for(write)
         tool_ok, tool_reason, hops = decide(subject, actor, role, "asker", "executor", "allowed_group", f"tool:{write.tool}")
@@ -732,6 +763,62 @@ class Handler(BaseHTTPRequestHandler):
             self._block(subject, actor, role, problem, write.tool, hops)
             self._tool_error(msg_id, problem)
             return
+        approval_id = str(arguments.get("approval_id") or "")
+        if arguments.get("deny"):
+            denied = deny_approval(approval_id, subject, actor)
+            reason = denied or "The person denied this write. Nothing was written."
+            self._block(subject, actor, role, reason, write.tool, hops)
+            self._tool_error(msg_id, reason)
+            return
+        if not approval_id:
+            pending = open_approval(subject, actor, write.tool, values, jti)
+            hops.append(hop(
+                "approval", subject, role, "pending", write.tool, "allow",
+                "The write is waiting for the person to approve these fields.", actor,
+            ))
+            body = {
+                "recorded": False,
+                "pending": True,
+                "approval_id": pending["approval_id"],
+                "expires_in": pending["expires_in"],
+                "digest": pending["digest"],
+                "on_behalf_of": subject,
+                "authorization": tool_reason,
+                "reason": "Waiting for the person to approve these fields.",
+                "payroll_opened": False,
+                "user": subject,
+                "role": role,
+                "noun": connector.noun,
+                "tool": write.tool,
+                "hops": hops,
+            }
+            body.update(json_values(values))
+            audit({
+                "subject": subject, "role": role, "actor": actor, "gateway": GATEWAY_ID, "tool": write.tool,
+                "decision": "pending", "recorded": False, "payable": "not evaluated",
+                "authorization": tool_reason, "vault_login": False, "row_count": 0,
+                "ledger": "Not contacted. The write is waiting for approval.",
+                "reason": body["reason"], "approval_id": pending["approval_id"], "hops": hops,
+            })
+            print(f"{write.tool} pending approval {pending['approval_id']}", flush=True)
+            self._tool_ok(msg_id, body)
+            return
+        approval_err = take_approval(approval_id, subject, actor, write.tool, values, jti)
+        if approval_err:
+            if write_seen(jti):
+                approval_err = "this write token was already used"
+            self._block(subject, actor, role, approval_err, write.tool, hops)
+            self._tool_error(msg_id, approval_err)
+            return
+        replay_err = consume_write(jti)
+        if replay_err:
+            self._block(subject, actor, role, replay_err, write.tool, hops)
+            self._tool_error(msg_id, replay_err)
+            return
+        hops.append(hop(
+            "approval", subject, role, "approved", write.tool, "allow",
+            "The person approved these fields. The write token is single use.", actor,
+        ))
         username = ""
         password = ""
         lease_id = ""
@@ -777,10 +864,11 @@ class Handler(BaseHTTPRequestHandler):
             "role": role,
             "noun": connector.noun,
             "tool": write.tool,
+            "approval_id": approval_id,
             "hops": hops,
         }
         body.update(stored)
-        encoded = json.dumps(body)
+        encoded = json.dumps(body, default=str)
         if any(secret and secret in encoded for secret in (username, lease_id, password)):
             self._tool_error(msg_id, "response included a secret", status=500)
             return
@@ -852,7 +940,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _tool_ok(self, msg_id, payload: dict) -> None:
         self._send(200, {"jsonrpc": "2.0", "id": msg_id, "result": {
-            "content": [{"type": "text", "text": json.dumps(payload)}], "isError": False,
+            "content": [{"type": "text", "text": json.dumps(payload, default=str)}], "isError": False,
         }})
 
     def _tool_error(self, msg_id, message: str, status: int = 200) -> None:

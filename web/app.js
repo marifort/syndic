@@ -20,6 +20,7 @@
   var userSelect = document.getElementById("user");
   var roleSelect = document.getElementById("role");
   var askSubmit = document.getElementById("ask-submit");
+  var viaPlanner = document.getElementById("via-planner");
   var roleDefaults = { alice: "accounts-payable", bob: "engineering" };
   var callerFor = "";
   var prompts = document.getElementById("prompts");
@@ -454,6 +455,7 @@
     roleSelect.disabled = busy;
     ruleSelect.disabled = busy;
     askSubmit.disabled = busy;
+    if (viaPlanner) viaPlanner.disabled = busy;
     status.hidden = !busy;
     status.textContent = busy ? "Reading the ledger." : "";
   }
@@ -465,7 +467,7 @@
     fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user: selectedUser(), role: selectedRole(), rule: selectedRule(), question: text })
+      body: JSON.stringify({ user: selectedUser(), role: selectedRole(), rule: selectedRule(), question: text, via_planner: !!(viaPlanner && viaPlanner.checked) })
     }).then(function (response) {
       return response.json().then(function (body) { return { ok: response.ok, body: body }; });
     }).then(function (result) {
@@ -479,7 +481,7 @@
           explanation: "",
           person: selectedUser(),
           group: selectedRole(),
-          asked: "Asked by " + selectedUser() + " through the AP agent",
+          asked: viaPlanner && viaPlanner.checked ? "Asked by " + selectedUser() + " through the planner agent, then the AP agent" : "Asked by " + selectedUser() + " through the AP agent",
           facts: []
         });
         return;
@@ -695,6 +697,13 @@
   var recordIntro = document.getElementById("record-intro");
   var promptInput = document.getElementById("prompt");
   var recordSubmit = document.getElementById("record-submit");
+  var recordPending = document.getElementById("record-pending");
+  var pendingFacts = document.getElementById("pending-facts");
+  var pendingNote = document.getElementById("pending-note");
+  var recordApprove = document.getElementById("record-approve");
+  var recordDeny = document.getElementById("record-deny");
+  var pendingApproval = "";
+  var lastApproval = "";
   var recordPrompts = document.getElementById("record-prompts");
   var recordStatus = document.getElementById("record-status");
   var recordThread = document.getElementById("record-thread");
@@ -766,7 +775,101 @@
       article.appendChild(noteBlock);
     }
     article.appendChild(asked);
+    if (record.recorded && (record.approval_id || record.replay_of || lastApproval)) {
+      var replay = document.createElement("button");
+      replay.type = "button";
+      replay.className = "replay-write";
+      replay.textContent = "Replay this write";
+      replay.addEventListener("click", function () {
+        sendReplay(record.replay_of || record.approval_id || lastApproval);
+      });
+      article.appendChild(replay);
+    }
     return article;
+  }
+
+  function showPending(record) {
+    pendingApproval = record.approval_id || "";
+    fillFacts(pendingFacts, record.facts || []);
+    pendingNote.textContent = record.note || "The model filled the fields. A person has to approve them. The model cannot approve.";
+    recordPending.hidden = !pendingApproval;
+  }
+
+  function hidePending() {
+    pendingApproval = "";
+    recordPending.hidden = true;
+  }
+
+  function sendDecision(path) {
+    if (!pendingApproval) return;
+    var approvalId = pendingApproval;
+    setRecordBusy(true);
+    fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approval_id: approvalId })
+    }).then(function (response) {
+      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
+    }).then(function (result) {
+      setRecordBusy(false);
+      hidePending();
+      if (!result.ok) {
+        rememberRecord({
+          prompt: promptInput.value,
+          headline: "Nothing was written",
+          recorded: false,
+          noun: (selectedRecord() || {}).noun || "row",
+          note: (result.body && result.body.error) || "The write was refused.",
+          ledger: "Not written.",
+          asked: "Sent by alice through the AP agent"
+        });
+        return;
+      }
+      if (result.body && result.body.recorded) {
+        lastApproval = result.body.replay_of || approvalId;
+        result.body.approval_id = lastApproval;
+      }
+      rememberRecord(result.body);
+    }).catch(function (error) {
+      setRecordBusy(false);
+      hidePending();
+      rememberRecord({
+        prompt: promptInput.value,
+        headline: "Nothing was written",
+        recorded: false,
+        noun: (selectedRecord() || {}).noun || "row",
+        note: String(error),
+        ledger: "Not written.",
+        asked: "Sent by alice through the AP agent"
+      });
+    });
+  }
+
+  function sendReplay(approvalId) {
+    if (!approvalId) return;
+    setRecordBusy(true);
+    fetch("/api/record/replay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approval_id: approvalId })
+    }).then(function (response) {
+      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
+    }).then(function (result) {
+      setRecordBusy(false);
+      rememberRecord(result.body || {
+        headline: "The replayed write was refused",
+        recorded: false,
+        noun: (selectedRecord() || {}).noun || "row"
+      });
+    }).catch(function (error) {
+      setRecordBusy(false);
+      rememberRecord({
+        headline: "The replayed write was refused",
+        recorded: false,
+        note: String(error),
+        noun: (selectedRecord() || {}).noun || "row"
+      });
+    });
   }
 
   function showRecordDetail(record) {
@@ -894,6 +997,10 @@
         });
         return;
       }
+      if (result.body && result.body.pending) {
+        showPending(result.body);
+        return;
+      }
       rememberRecord(result.body);
     }).catch(function (error) {
       setRecordBusy(false);
@@ -984,6 +1091,8 @@
     recordPrompts.querySelectorAll("button").forEach(function (item) { item.setAttribute("aria-pressed", "false"); });
     sendRecord(promptInput.value);
   });
+  recordApprove.addEventListener("click", function () { sendDecision("/api/record/approve"); });
+  recordDeny.addEventListener("click", function () { sendDecision("/api/record/deny"); });
   function personForTab(name) {
     if (name === "record") return "alice";
     if (name === "log" || name === "product") return "auditor";

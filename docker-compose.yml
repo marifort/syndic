@@ -120,6 +120,29 @@ services:
       timeout: 3s
       retries: 30
 
+  planner:
+    image: syndic
+    build: .
+    user: "1004:1004"
+    pid: "service:spire-agent"
+    command: ["planner"]
+    env_file:
+      - conf/demo/web.env
+    environment:
+      PYTHONPATH: /opt/app
+      PLANNER_PORT: "8786"
+    volumes:
+      - ./gateway:/opt/app/gateway:ro
+      - agent-sock:/opt/spire/sockets/agent
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8786/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   web:
     image: syndic
     build: .
@@ -144,6 +167,8 @@ services:
       - agent-sock:/opt/spire/sockets/agent
     depends_on:
       gateway:
+        condition: service_healthy
+      planner:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=2)"]

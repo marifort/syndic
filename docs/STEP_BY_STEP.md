@@ -57,6 +57,8 @@ The command is the curl in [Demo](./DEMO.md), or the first button with `ap.pay` 
 
    Northwind is approved, purchase order 900 has 10000 remaining, and the invoice is 9800, so `payable` is true. The headline is the screen's sentence from that flag. The explanation is the model's. The clause is the rule file's. The body has no role name, lease id, or password.
 
+The same question with `"via_planner": true` exchanges twice. The planner, uid 1004, exchanges Alice's token. The AP agent exchanges that hop-1 token. The gateway log names the nested chain. The asked line is `Asked by alice through the planner agent, then the AP agent`. The match line is the same `match_invoice` as above.
+
 The gateway audit row for the match is the ledger fact without the secret:
 
 ```json
@@ -152,6 +154,10 @@ The body has headline `No tool token`, `explanation` empty, and `ledger` "Not co
 
 The JSON `decisions` array is the screen's record, newest first. Bob's refusal is a row. Each row is what `/api/ask` stored, including the headline, `payable`, the authorization sentence, and the ledger line.
 
+## Record an invoice
+
+The person is `alice · accounts payable`. The Record menu is Invoice. The sentence is `Record invoice 4416 for Northwind, 640 dollars, purchase order 900.` The model returns the write columns. The first `POST /api/record` returns `pending` true and an `approval_id`. Vault is not called. Approve posts `/api/record/approve` with that id. The gateway then mints `ap-invoice-record`, inserts the row, and revokes the role. Replay this write posts `/api/record/replay` and is refused: `this write token was already used`. Deny posts `/api/record/deny` and writes nothing.
+
 ## Record a product
 
 The files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-by-step). The person is `alice · accounts payable`. The Record menu is Product. The products table is empty after bootstrap. The fixture named pallet in `rules/ap.product.yaml` is a sample the rule check uses. Bootstrap does not insert it. The first sentence, `Record a product named pallet.`, stores product 1 when the table is empty. The sentence in this section, `record a product named iPhone`, is a later row. The body is `POST /api/record` with `record` `product`. The model returns `{"name":"iPhone","product_id":null}`. The screen calls `record_product`. The gateway assigns the next id. On the run below that next id was 3, because two products were already stored.
@@ -166,11 +172,15 @@ The files and the sentences are in [Adding a model](./NEW_MODEL.md#product-step-
 
    This is `initialize`.
 
-4. `record_product 3 recorded=True role revoked`
+4. `record_product pending approval …`
 
-   OpenFGA allows `tool:record_product`. Vault mints `ap-product-record`. The gateway takes advisory lock `100`, assigns the id when the JSON id is null, inserts `iPhone`, and revokes the role before the answer. The audit line is `decision` allow and `vault_login` true. `payable` is not set.
+   OpenFGA allows `tool:record_product`. The gateway returns the coerced fields and an approval id. Vault is not called yet.
 
-5. The body `POST /api/record` returns
+5. Approve. `record_product 3 recorded=True role revoked`
+
+   After Approve, Vault mints `ap-product-record`. The gateway takes advisory lock `100`, assigns the id when the JSON id is null, inserts `iPhone`, and revokes the role before the answer. The audit line is `decision` allow and `vault_login` true. `payable` is not set.
+
+6. The body `POST /api/record/approve` returns
 
    Headline `Product 3 recorded`, `recorded` true, noun Product, tool `record_product`, name iPhone, workload `spiffe://syndic.example/workload/ap-agent`, ledger `Row written. Credential revoked before the result returned.`, and the note `The model filled in the fields. This screen called record_product.` The body has no password and no lease id.
 

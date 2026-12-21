@@ -18,7 +18,7 @@ write:
   vault_role: ap-product-record
   table: products
   description: Insert one product.
-  intro: The model fills in the product. The gateway writes the row and revokes the credential before the answer returns.
+  intro: The model fills in the product. A person approves those fields. Then the gateway writes the row and revokes the credential before the answer returns.
   headline: Product {product_id} recorded
   probe: SELECT id FROM products LIMIT 1
   examples:

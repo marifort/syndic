@@ -74,6 +74,10 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   padding: 8px 12px;
 }
 .field select:disabled { cursor: wait; }
+.field.check { justify-content: flex-end; }
+.check-row { display: flex; align-items: center; gap: 8px; color: var(--ink); min-height: 38px; }
+.pending-actions { margin-top: 16px; }
+#record-pending { margin-top: 16px; }
 .ask-row { display: flex; gap: 8px; }
 .ask-row input {
   flex: 1;

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 
-USAGE = "usage: python -m gateway [gateway|demo|publish|install|check]"
+USAGE = "usage: python -m gateway [gateway|demo|publish|install|check|planner]"
 
 
 def main() -> None:
@@ -24,6 +24,8 @@ def main() -> None:
         from gateway.install_auth import main as run
     elif command == "check":
         from gateway.check import main as run
+    elif command == "planner":
+        from gateway.planner import main as run
     else:
         raise SystemExit(USAGE)
     run()

@@ -20,10 +20,10 @@ On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then bootstrap. The images w
 | 3 | Writes the CA bundle to `.state/bootstrap/bundle.pem` |
 | 4 | Mints a join token into `.env` |
 | 5 | Starts the SPIRE agent, Postgres, Vault, and OpenFGA, then `scripts/migrate.sh` applies `db/migrations` |
-| 6 | Registers three SPIFFE IDs under `spiffe://syndic.example/node/laptop`: `ap-agent` uid 1001, `notes-bot` uid 1002, `pay-gateway` uid 1003. Waits until uid 1003 can fetch an SVID |
+| 6 | Registers four SPIFFE IDs under `spiffe://syndic.example/node/laptop`: `ap-agent` uid 1001, `notes-bot` uid 1002, `pay-gateway` uid 1003, `planner-agent` uid 1004. Waits until uid 1003 can fetch an SVID |
 | 7 | Exports the JWT public keys and writes `.state/jwt-pub.pem` |
 | 8 | Runs `scripts/setup_vault.sh`, then `scripts/setup_fga.py` |
-| 9 | Starts the gateway, the lab screen, and the policy screen |
+| 9 | Starts the gateway, the planner agent, the lab screen, and the policy screen |
 
 From step 8, expect `engine check: minted v… and revoked …`, then `record check: minted v… and revoked …`, then `receipt check: minted v… and revoked …`, then `OpenFGA store … model …`. A failed OpenFGA check exits the script. The last lines are the lab screen on port 8787. Policy is a tab on that page. The policy process still listens on port 8789.
 
@@ -32,6 +32,8 @@ Admin UI for Vault, optional: http://localhost:8211 token `root`. Dev only.
 ## Ask
 
 Open http://127.0.0.1:8787. The person menu reads `alice · accounts payable`. Alice sees Ask and Record. Bob sees Ask. The controller sees Policy, with Rules and Connectors. The directory editor sees Policy, with Users, Tuples, and Model. The auditor sees Decisions, Policy, and Product. The menu is the lab's way of choosing who is at the screen. It is not a password. The controller and the directory editor have no row in `policy/users.yaml`. Decisions exchanges as `auditor`. On Ask, the first control is Rule. It lists `ap.pay` and `ap.receive`, loaded from the published rules. User lists the people in `policy/users.yaml`. Role lists the groups in that file. Choosing Alice or Bob sets User and Role to that person: Alice selects accounts payable, Bob selects engineering. Those two menus stay on Alice's Ask, so a person published later can be chosen there after Alice is selected. Bob's own screen keeps the caller as Bob. Changing the rule replaces the buttons and the question placeholder. Type a question and press Ask, or press one of the buttons. Both post the selected person, role, and rule. The status line reads "Reading the ledger." until the JSON returns. Each answer is a row in the list under the buttons, newest first. The latest row is selected, and its sheet is under the list. Clicking another row shows that question's sheet. An ask tab that is already open keeps its menus until the page is loaded again.
+
+Tick **Ask through the planner agent**, then press the Northwind 9800 button. The planner process, uid 1004, exchanges Alice's token. The AP agent exchanges that hop-1 token again. The answer is still `Pay invoice 4411`. The asked line names the planner agent, then the AP agent.
 
 With `ap.pay` selected:
 
@@ -86,7 +88,7 @@ The call exchanges as `auditor`. Alice is refused on `tool:decision-log`, so thi
 
 ## Record
 
-Choose `alice · accounts payable` and click Record. The menu lists every connector that has a write block. Invoice and, after [Product, step by step](./NEW_MODEL.md#product-step-by-step), Product. Type a sentence and press Record, or press an example. The status line reads "Recording the invoice." or "Recording the product." The model returns a JSON object of the write columns. The screen sends `record_invoice` or `record_product` through MCP as Alice, with the AP agent's SPIFFE JWT. Each result is a row in Recorded rows, newest first. The latest row is selected, and its card is under the list. Clicking another row shows that card. The card shows the headline from the connector, the mark `recorded`, the stored fields, the workload id, and that the Vault role was revoked. `payable` is not on this card.
+Choose `alice · accounts payable` and click Record. The menu lists every connector that has a write block. Invoice and, after [Product, step by step](./NEW_MODEL.md#product-step-by-step), Product. Type a sentence and press Record, or press an example. The status line reads "Recording the invoice." or "Recording the product." The model returns a JSON object of the write columns. The screen sends `record_invoice` or `record_product` through MCP as Alice, with the AP agent's SPIFFE JWT. The gateway returns the fields and waits. The card reads "Approve these fields before the row is written". Approve write inserts the row. Deny leaves the ledger unchanged. Each result is a row in Recorded rows, newest first. The latest row is selected, and its card is under the list. Clicking another row shows that card. The card shows the headline from the connector, the mark `recorded`, the stored fields, the workload id, and that the Vault role was revoked. `payable` is not on this card. Replay this write on a recorded row is refused, because the write token was already used.
 
 A sentence that leaves out a required column returns "Nothing was written", the mark `not recorded`, and "Not contacted. The ledger was not opened." A vendor or purchase order that is not already there, or an id already used, revokes the role and inserts nothing. That result is also a row in the list.
 

@@ -15,6 +15,7 @@ import json
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 from urllib import error, request
 
@@ -32,6 +33,7 @@ SUBJECT_OK = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 HMAC_ALGS = {"HS256", "HS384", "HS512"}
 OIDC_ALGS = ["RS256", "PS256", "ES256", "ES384", "RS384"]
 OBO_ALG = "RS256"
+MAX_HOPS = 2
 
 
 def mint_user_assertion(sub: str, groups: list[str], audience: str, secret: str, ttl: int = 600) -> str:
@@ -43,16 +45,44 @@ def mint_user_assertion(sub: str, groups: list[str], audience: str, secret: str,
     )
 
 
-def issue_obo(subject: str, actor: str, groups: list[str], audience: str, private_key, ttl: int = 120) -> str:
+def nest_act(actor: str, prior: dict | None = None) -> dict:
+    node: dict = {"sub": actor}
+    if prior:
+        node["act"] = prior
+    return node
+
+
+def actor_chain(claims: dict) -> list[str]:
+    found: list[str] = []
+    node = claims.get("act")
+    while isinstance(node, dict) and node.get("sub"):
+        found.append(str(node["sub"]))
+        node = node.get("act")
+        if len(found) > MAX_HOPS + 1:
+            break
+    return found
+
+
+def issue_obo(
+    subject: str,
+    actor: str,
+    groups: list[str],
+    audience: str,
+    private_key,
+    ttl: int = 120,
+    prior_act: dict | None = None,
+    jti: str | None = None,
+) -> str:
     now = int(time.time())
     return jwt.encode(
         {
             "sub": subject,
-            "act": {"sub": actor},
+            "act": nest_act(actor, prior_act),
             "groups": groups,
             "aud": audience,
             "idtyp": USER,
             "grant": OBO,
+            "jti": jti or uuid.uuid4().hex,
             "iat": now,
             "exp": now + ttl,
         },
@@ -196,7 +226,7 @@ def authorize_exchange(claims: dict, actor: str, requested_audience: str, *, res
     if claims.get("idtyp") != USER:
         return "app-only token has no person"
     if claims.get("act"):
-        return "token has already been exchanged"
+        return authorize_delegation(claims, actor, requested_audience, resource_audience=resource_audience)
     subject = claims.get("sub")
     if not isinstance(subject, str) or SUBJECT_OK.fullmatch(subject) is None:
         return "subject is not a person id"
@@ -207,6 +237,28 @@ def authorize_exchange(claims: dict, actor: str, requested_audience: str, *, res
         return "actor is missing"
     if requested_audience != resource_audience:
         return f"audience {requested_audience} is not {resource_audience!r}"
+    return None
+
+
+def authorize_delegation(claims: dict, actor: str, requested_audience: str, *, resource_audience: str) -> str | None:
+    """A second hop. The person stays the subject. Authority may only move forward."""
+    subject = claims.get("sub")
+    if not isinstance(subject, str) or SUBJECT_OK.fullmatch(subject) is None:
+        return "subject is not a person id"
+    groups = claims.get("groups") or []
+    if not isinstance(groups, list) or not groups:
+        return "assertion has no group"
+    if not actor:
+        return "actor is missing"
+    if requested_audience != resource_audience:
+        return f"audience {requested_audience} is not {resource_audience!r}"
+    chain = actor_chain(claims)
+    if not chain:
+        return "on-behalf-of token has no actor"
+    if len(chain) >= MAX_HOPS:
+        return "delegation depth exceeded"
+    if actor in chain:
+        return "actor is already in the delegation chain"
     return None
 
 
@@ -226,7 +278,7 @@ def verify_obo(token: str, public_key, resource_audience: str) -> tuple[dict | N
             public_key,
             algorithms=[OBO_ALG],
             audience=resource_audience,
-            options={"require": ["sub", "exp", "act", "groups"]},
+            options={"require": ["sub", "exp", "act", "groups", "jti"]},
         )
     except jwt.InvalidAudienceError:
         unverified = jwt.decode(token, options={"verify_signature": False})
@@ -240,6 +292,10 @@ def verify_obo(token: str, public_key, resource_audience: str) -> tuple[dict | N
         return None, "on-behalf-of token has no actor"
     if not isinstance(claims.get("sub"), str) or SUBJECT_OK.fullmatch(claims["sub"]) is None:
         return None, "subject is not a person id"
+    if not isinstance(claims.get("jti"), str) or not claims["jti"]:
+        return None, "on-behalf-of token has no id"
+    if len(actor_chain(claims)) > MAX_HOPS:
+        return None, "delegation depth exceeded"
     return claims, None
 
 
@@ -248,6 +304,11 @@ def actor_matches(claims: dict, workload: str) -> str | None:
     if not isinstance(act, dict) or act.get("sub") != workload:
         return "actor does not match the workload"
     return None
+
+
+def read_prior_obo(token: str, public_key, resource_audience: str) -> tuple[dict | None, str | None]:
+    """A gateway-signed token presented as the subject of the next hop."""
+    return verify_obo(token, public_key, resource_audience)
 
 
 def _hmac_person(token: str, secret: str, audience: str) -> tuple[dict | None, str | None]:

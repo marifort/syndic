@@ -12,7 +12,11 @@ The lab signs the token with `IDP_JWT_SECRET`. The token needs `sub`, a non-empt
 
 A deployment sets `IDP_ISSUER` and leaves `IDP_JWT_SECRET` unset. The gateway then checks the issuer, the audience, the expiry, and the signature against the issuer's keys. `IDP_JWKS_URL` is the JWKS or the discovery document. Unset, the gateway reads `{IDP_ISSUER}/.well-known/openid-configuration`. An unknown key id is fetched once. `alg: none` is refused. HMAC is refused on that path. `idtyp` `app` is refused. A verified issuer token with no `idtyp` is a person when `sub` and `groups` are present. A `groups` claim that is one string is read as a list of one.
 
-A token the gateway has already signed cannot be presented again as the person's assertion. The process cannot start unless `IDP_JWT_SECRET` or `IDP_ISSUER` is set. `python -m gateway check` refuses to pass when both are set.
+A token the gateway has already signed cannot be presented again as the person's assertion. A second program may present that exchanged token as `subject_token` together with its own workload token. The gateway then issues a new token whose `sub` is still the person and whose `act` nests the prior actor. The chain may have two hops. A third hop is refused. The same actor cannot hop again. Each exchanged token carries a `jti`.
+
+A write tool does not insert on the first call. The first call returns `pending` and an `approval_id` bound to the person, the actor, the tool, the field digest, and the `jti`. The second call must present that approval. Deny, expiry, a changed field, or a reused approval refuses the write. After a successful write, the same `jti` is refused.
+
+The process cannot start unless `IDP_JWT_SECRET` or `IDP_ISSUER` is set. `python -m gateway check` refuses to pass when both are set.
 
 On 19 Dec 2026 this laptop exchanged one Microsoft Entra access token against that contract. The gateway accepted the issuer, and a lab HMAC token was refused while the issuer was set. On 20 Dec 2026 this laptop exchanged one Okta access token against that same contract. The gateway accepted the issuer, OpenFGA allowed the call, and invoice 4411 came back payable. While that issuer was set, a lab HMAC token was refused. The first run against a customer's keys is still the pilot.
 

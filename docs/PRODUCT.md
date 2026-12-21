@@ -122,7 +122,7 @@ The rule publish is the Rules tab. The fixtures have to pass, the version moves 
 
 A general tool check, the kind that allows a call and forwards it to some other server, is a different product. Syndic stays the finance door: the flag, the credential that dies before the answer, and the record of both.
 
-The command and the Unix uid decide who the process is. The gateway is the workload that can mint a database role. The policy process writes files and talks to OpenFGA, and it is not that workload. In the lab compose file the gateway container runs as uid 1003, so SPIRE names it `pay-gateway`. The lab screen runs as uid 1001, so SPIRE names it the AP agent. The policy process runs as root and SPIRE does not name it. Docker therefore shows three containers from the image `syndic`. Vault, SPIRE, OpenFGA, and Postgres are their own images.
+The command and the Unix uid decide who the process is. The gateway is the workload that can mint a database role. The policy process writes files and talks to OpenFGA, and it is not that workload. In the lab compose file the gateway container runs as uid 1003, so SPIRE names it `pay-gateway`. The lab screen runs as uid 1001, so SPIRE names it the AP agent. The policy process runs as root and SPIRE does not name it. Docker therefore shows four containers from the image `syndic`. The planner container runs as uid 1004, so SPIRE names it `planner-agent`. Vault, SPIRE, OpenFGA, and Postgres are their own images.
 
 Inside the image:
 
@@ -175,7 +175,7 @@ On 19 Dec 2026 this laptop pointed the gateway at a Microsoft Entra issuer, left
 
 On 20 Dec 2026 this laptop pointed the gateway at a lab Okta authorization server, left the HMAC key unset, and exchanged one Okta access token for the AP agent. OpenFGA allowed the call. `match_invoice` returned `Pay invoice 4411`. The ledger session was stamped with the Okta person id. While that issuer was set, a lab HMAC token was refused with `HMAC is refused`. The lab HMAC path was then put back, and Alice's question passed again. That run was a lab org, not a customer's issuer.
 
-32 unit tests now run in `tests/` (`test_review.py`, `test_audit_login.py`, and `test_edge_cases.py`), covering issuer checks, signed audit chain tampering, Ask login cookies, confused-deputy and algorithm-confusion refusals, SQL/`LIKE` filter boundaries, and mid-call Vault lease revocation, and `docker build -t syndic .` produces the image. `.github/workflows/ci.yml` runs those two jobs on every push and pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` (when the suite had 13 tests) and both succeeded; on 21 Dec 2026 this laptop ran all 32 tests.
+42 unit tests now run in `tests/` (`test_review.py`, `test_audit_login.py`, `test_edge_cases.py`, and `test_approval_chain.py`), covering issuer checks, signed audit chain tampering, Ask login cookies, confused-deputy and algorithm-confusion refusals, SQL/`LIKE` filter boundaries, mid-call Vault lease revocation, write approval, write-token replay, and a two-hop delegation chain, and `docker build -t syndic .` produces the image. `.github/workflows/ci.yml` runs those two jobs on every push and pull request. It does not push the image. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` (when the suite had 13 tests) and both succeeded; on 21 Dec 2026 this laptop ran all 42 tests.
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed.
 
@@ -269,11 +269,11 @@ A new table is a new file in `CONNECTORS_DIR` and a Vault role whose grant match
 
 ## Recording an invoice
 
-Recording is the tool `record_invoice`. The lab's Record tab is on `python -m gateway demo` at port 8787, and a customer's agent replaces that screen. The tool is the same call either way. A clerk types a sentence, such as "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." The model turns that sentence into vendor, amount, purchase order, and invoice number. It does not receive the exchanged token or the workload JWT, and it does not write SQL.
+Recording is the tool `record_invoice`. The lab's Record tab is on `python -m gateway demo` at port 8787, and a customer's agent replaces that screen. The tool is the same call either way. A clerk types a sentence, such as "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." The model turns that sentence into vendor, amount, purchase order, and invoice number. It does not receive the exchanged token or the workload JWT, and it does not write SQL. The first `record_invoice` call returns those fields and an approval id. The row is written only after the person approves those exact fields. Deny leaves the ledger unchanged. The write token id is single use.
 
 The columns, the checks, the insert, the examples, and the sentence under the prompt are the `write` block in `connectors/invoice.yaml`. The Record screen reads that block. Replacing the file with another connector that has a write, for example a product, replaces the menu, the examples, and the columns the model is asked to fill. The receipt file has no write, so the screen does not offer a receipt. The table, the Vault role, and the OpenFGA tuples still have to exist for that file. The screen does not create them.
 
-The screen then calls MCP `record_invoice` as Alice, with the AP agent's SPIFFE JWT. OpenFGA must allow Alice and that agent on `tool:record_invoice`. The gateway logs in to Vault as itself and mints `ap-invoice-record`, the role named on that write. The role can insert into `invoices` and read vendors and purchase orders. The write checks that the vendor exists and that the purchase order, when named, belongs to that vendor, then inserts the row. The gateway revokes the role and returns the stored fields. `payable` is not evaluated. Paying the vendor stays on the ask screen.
+The screen then calls MCP `record_invoice` as Alice, with the AP agent's SPIFFE JWT. OpenFGA must allow Alice and that agent on `tool:record_invoice`. The gateway returns the coerced fields and an approval id, and it does not mint a Vault role yet. After Alice approves those exact fields, the gateway logs in to Vault as itself and mints `ap-invoice-record`, the role named on that write. The role can insert into `invoices` and read vendors and purchase orders. The write checks that the vendor exists and that the purchase order, when named, belongs to that vendor, then inserts the row. The gateway revokes the role and returns the stored fields. Deny writes nothing. A second call with the same write token is refused. `payable` is not evaluated. Paying the vendor stays on the ask screen.
 
 Bob has no tuple on `tool:record_invoice`. A vendor or purchase order that is not already in the ledger is refused, and the role is still revoked. An invoice number that is already used is refused.
 
@@ -297,6 +297,10 @@ sequenceDiagram
     Gw-->>Agent: Two-minute token. Subject is the person. Actor is the agent. Audience is syndic
     Agent->>Gw: tools/call record_invoice, with that token and the same workload JWT
     Gw->>FGA: tool:record_invoice
+    Gw-->>Agent: pending, approval_id, the coerced fields. Vault is not called
+    Agent-->>Person: Approve these fields before the row is written
+    Person->>Agent: Approve write
+    Agent->>Gw: tools/call record_invoice, with the approval_id
     Gw->>Vault: Log in as the gateway workload
     Vault->>Ledger: Create a role that can INSERT one invoice, valid for two minutes
     Gw->>Ledger: Stamp the session with the person's name. Check the vendor and the purchase order. Insert the row
@@ -484,7 +488,7 @@ The lab store is sqlite at `policy/openfga/datastore.db`. Restarting the OpenFGA
 | Lab piece | What it stands in for |
 |------------|------------------------|
 | HMAC identity provider, `IDP_JWT_SECRET` | Their identity provider |
-| SPIRE attesting Unix uid 1001, 1002, and 1003, join token, trust domain `syndic.example` | Their workload identity and their trust domain. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is a notes bot that must be refused |
+| SPIRE attesting Unix uid 1001, 1002, 1003, and 1004, join token, trust domain `syndic.example` | Their workload identity and their trust domain. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is a notes bot that must be refused, uid 1004 is the planner agent that may enter and may not call a ledger tool |
 | Dev Vault, root token `root`, published on host port 8211 | Their Vault. The lab's revoke policy is `sys/leases/revoke`, which is wider than a policy to ship |
 | OpenFGA on sqlite at `policy/openfga/datastore.db`, published on host port 8090 | Their OpenFGA. `policy/tuples.yaml` is the copy the next bootstrap loads |
 | Postgres 16 with invoices 4411–4413 and receipts 12–14. Bootstrap loads those rows again | Their ledger, when the tables match the connector. The record screen can insert more invoices on one run |

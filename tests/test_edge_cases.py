@@ -193,7 +193,7 @@ class ConfusedDeputyAndTokenEdgeTests(unittest.TestCase):
         }
         self.assertEqual(
             authorize_exchange(claims, "spiffe://syndic.example/workload/ap-agent", "syndic", resource_audience="syndic"),
-            "token has already been exchanged",
+            "actor is already in the delegation chain",
         )
         clean = {"sub": "alice", "idtyp": "user", "groups": ["accounts-payable"]}
         self.assertIn(

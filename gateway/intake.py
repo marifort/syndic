@@ -4,7 +4,8 @@
 The lab screen posts the sentence and the connector name. The model fills in
 the columns on that connector's write, then this module calls that write's
 tool. The call carries Alice's exchanged token and this workload's SPIFFE JWT.
-The model receives neither. The gateway writes the row with a Vault credential
+The model receives neither. The first call returns the fields and waits.
+After the person approves, the gateway writes the row with a Vault credential
 and revokes it first.
 """
 from __future__ import annotations
@@ -19,6 +20,8 @@ from gateway.record import coerce, field_schema, json_prompt, json_values, role_
 from gateway.rules import fill_template
 from gateway.spiffe import fetch_svid
 from gateway.web import exchange, mcp, post_json, tool_payload
+
+_pending: dict[str, dict] = {}
 
 OLLAMA = os.environ.get("OLLAMA_URL", "http://host.docker.internal:11434").rstrip("/")
 CHAT_MODEL = os.environ.get("OLLAMA_CHAT_MODEL", "qwen2.5:7b")
@@ -91,6 +94,7 @@ def present(connector: Connector, prompt: str, spiffe_id: str, note: str, extrac
     write = connector.write
     short = spiffe_id.rstrip("/").split("/")[-1] or "ap-agent"
     recorded = bool(body.get("recorded"))
+    pending = bool(body.get("pending"))
     reason = str(body.get("reason") or "")
     shown = {}
     if write is not None:
@@ -100,10 +104,14 @@ def present(connector: Connector, prompt: str, spiffe_id: str, note: str, extrac
             elif column.name in extracted:
                 shown[column.name] = extracted.get(column.name)
     headline = reason or "Nothing was written"
-    if recorded and write is not None:
+    if pending:
+        headline = "Approve these fields before the row is written"
+    elif recorded and write is not None:
         headline = fill_template(write.headline, shown) or headline
     ledger = "Row written. Credential revoked before the result returned."
-    if not recorded:
+    if pending:
+        ledger = "Not contacted. The write is waiting for approval."
+    elif not recorded:
         ledger = f"{reason or 'Nothing was written'}. Credential revoked before the result returned."
     tool = "" if write is None else write.tool
     role = "" if write is None else role_for(write)
@@ -115,12 +123,15 @@ def present(connector: Connector, prompt: str, spiffe_id: str, note: str, extrac
         "record": connector.name,
         "person": PERSON[0],
         "agent": short,
-        "facts": _facts(connector, shown, tool, spiffe_id, role),
+        "facts": _facts(connector, shown, tool, spiffe_id, "Not minted. Waiting for approval." if pending else role),
         "extracted": extracted,
         "authorization": str(body.get("authorization") or ""),
         "ledger": ledger,
         "note": note,
         "asked": f"Sent by {PERSON[0]} through the AP agent",
+        "pending": pending,
+        "approval_id": str(body.get("approval_id") or ""),
+        "expires_in": body.get("expires_in") or "",
     }
 
 
@@ -138,7 +149,7 @@ def _facts(connector: Connector, shown: dict, tool: str, spiffe_id: str, role: s
     facts.extend([
         {"label": "Tool", "value": tool},
         {"label": "Workload", "value": spiffe_id},
-        {"label": "Credential", "value": f"Vault role {role}, revoked before this result"},
+        {"label": "Credential", "value": role if str(role).startswith("Not minted") else f"Vault role {role}, revoked before this result"},
     ])
     return facts
 
@@ -177,4 +188,64 @@ def record(prompt: str, name: str = "", user: str = "", groups: list[str] | None
         ]
         refused["authorization"] = err or f"{write.tool} failed"
         return refused
-    return present(connector, prompt, spiffe_id, note, arguments, payload)
+    shown = present(connector, prompt, spiffe_id, note, arguments, payload)
+    if payload.get("pending") and payload.get("approval_id"):
+        _pending[str(payload["approval_id"])] = {
+            "token": token,
+            "svid": svid,
+            "arguments": arguments,
+            "connector": connector.name,
+            "prompt": prompt,
+            "note": note,
+            "tool": write.tool,
+            "spiffe_id": spiffe_id,
+        }
+        shown["note"] = (note + " The person must approve these fields. The model cannot approve.").strip()
+    return shown
+
+
+def confirm(approval_id: str, deny: bool = False) -> dict:
+    held = _pending.get(approval_id)
+    if held is None:
+        raise ConnectorError("approval is unknown")
+    connector = connector_to_record(held["connector"])
+    arguments = dict(held["arguments"])
+    arguments["approval_id"] = approval_id
+    if deny:
+        arguments["deny"] = True
+    _spiffe, svid = fetch_svid(GATEWAY_AUDIENCE)
+    held["svid"] = svid
+    _status, doc = mcp("tools/call", held["token"], svid, {"name": held["tool"], "arguments": arguments}, 3)
+    payload, err, _hops = tool_payload(doc)
+    if deny:
+        _pending.pop(approval_id, None)
+        refused = blank(connector, held["prompt"], "The person denied this write", "Not written.", held["note"], held["arguments"])
+        refused["authorization"] = err or "denied"
+        return refused
+    if err or payload is None:
+        refused = blank(connector, held["prompt"], "The ledger call was refused", "Not written.", held["note"], held["arguments"])
+        refused["authorization"] = err or f"{held['tool']} failed"
+        refused["approval_id"] = approval_id
+        return refused
+    shown = present(connector, held["prompt"], held["spiffe_id"], held["note"], held["arguments"], payload)
+    shown["replay_of"] = approval_id
+    return shown
+
+
+def replay(approval_id: str) -> dict:
+    held = _pending.get(approval_id)
+    if held is None:
+        raise ConnectorError("approval is unknown")
+    connector = connector_to_record(held["connector"])
+    arguments = dict(held["arguments"])
+    arguments["approval_id"] = approval_id
+    _spiffe, svid = fetch_svid(GATEWAY_AUDIENCE)
+    _status, doc = mcp("tools/call", held["token"], svid, {"name": held["tool"], "arguments": arguments}, 4)
+    payload, err, _hops = tool_payload(doc)
+    refused = blank(
+        connector, held["prompt"], "The replayed write was refused", "Not written.",
+        "The same write token was presented again.", held["arguments"],
+    )
+    refused["authorization"] = err or (payload or {}).get("reason") or "replay refused"
+    refused["replay"] = True
+    return refused

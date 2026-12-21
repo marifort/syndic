@@ -139,7 +139,7 @@ write:
   vault_role: ${RECORD_ROLE}
   table: ${TABLE}
   description: Insert one ${NOUN}.
-  intro: The model fills in the ${NOUN}. The gateway writes the row and revokes the credential before the answer returns.
+  intro: The model fills in the ${NOUN}. A person approves those fields. Then the gateway writes the row and revokes the credential before the answer returns.
   headline: ${NOUN} {${NAME}_id} recorded
   probe: SELECT id FROM ${TABLE} LIMIT 1
   examples:

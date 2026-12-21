@@ -208,6 +208,10 @@ A question that names an invoice id with no row still has to pass the exchange a
 
 The second condition fails when `po_id` is missing. The reason is `invoice has no purchase order`. `payable` is false. The reference ledger's three invoices all cite a purchase order, so the fixtures do not include this row. The condition is in the rule, and the gateway checks it on every row it reads.
 
+## Ask through the planner agent
+
+On Ask, tick **Ask through the planner agent**, then ask the Northwind 9800 question. The planner process, uid 1004, exchanges Alice's token and its own SPIFFE JWT. The AP agent exchanges that hop-1 token again. The gateway issues a token whose subject is still Alice and whose `act` names the AP agent, with the planner nested inside. OpenFGA allows the planner on `tool:console` and denies it on `tool:match_invoice`. The AP agent calls the tools. The answer says it was asked through the planner agent, then the AP agent.
+
 ## A second program
 
 uid 1002 is registered as `spiffe://syndic.example/workload/notes-bot`. No container runs as that user. OpenFGA has no `executor` tuple for `agent:notes-bot` on `tool:console`, so the exchange is refused before a tool token is minted. `install` checks that denial, and the same denial on `tool:match_invoice` and `tool:match_receipt`. The lab screen stays uid 1001. The refusal is in the tuple set. The gateway that would have minted the database role is a different user, uid 1003. [Why the user id names the program](./PLAIN_ENGLISH.md#why-the-user-id-names-the-program).
@@ -218,7 +222,7 @@ The person's original assertion is signed for audience `pay-gateway`. The tools 
 
 The AP agent's own workload JWT, posted to Vault as if it were the gateway, has the wrong subject. Vault's role is bound to `spiffe://syndic.example/workload/pay-gateway`.
 
-A token that has already been exchanged cannot be exchanged again.
+A token that has already been exchanged cannot be presented as the person's assertion. A second program may exchange it once more. The person stays the subject. A third hop is refused.
 
 ## The model is down
 
@@ -230,7 +234,7 @@ If the model's sentence starts with "Do not pay" when an invoice is payable, or 
 
 Alice opens the Record tab on port 8787. The corner reads `alice · accounts payable`, because this tab always posts as Alice. She types "Record invoice 4416 for Northwind, 640 dollars, purchase order 900."
 
-The model calls `record_invoice` and nothing else. It does not receive the token or the workload JWT. The same uid 1001 process calls that tool through MCP as Alice, with the AP agent's SPIFFE JWT `spiffe://syndic.example/workload/ap-agent`. OpenFGA allows both on `tool:record_invoice`. The gateway, uid 1003, mints Vault role `ap-invoice-record`, checks that Northwind exists and that purchase order 900 belongs to Northwind, inserts the row, and revokes the role. `payable` is not evaluated on this tab.
+The model calls `record_invoice` and nothing else. It does not receive the token or the workload JWT. The same uid 1001 process calls that tool through MCP as Alice, with the AP agent's SPIFFE JWT `spiffe://syndic.example/workload/ap-agent`. OpenFGA allows both on `tool:record_invoice`. The gateway returns the fields and waits. Alice approves those fields on the Record tab. Then the gateway, uid 1003, mints Vault role `ap-invoice-record`, checks that Northwind exists and that purchase order 900 belongs to Northwind, inserts the row, and revokes the role. `payable` is not evaluated on this tab. Deny writes nothing. Replay this write is refused because the write token was already used.
 
 The screen shows:
 
