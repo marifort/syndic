@@ -6,9 +6,9 @@ The cover is a different picture. It is the banner above the title. A diagram is
 
 Publish from a desktop browser. The article editor is not in the LinkedIn phone app.
 
-## The eight articles
+## The nine articles
 
-Publish the main article first, then the seven that follow.
+Publish the main article first, then the eight that follow.
 
 | Article | Paste this file | Cover, above the title | Diagrams, in the body |
 |---|---|---|---|
@@ -20,6 +20,7 @@ Publish the main article first, then the seven that follow.
 | Fifth | [image.html](./image.html) | [header-image.jpg](../headers/header-image.jpg) | [image.png](./figures/image.png) |
 | Sixth | [entity.html](./entity.html) | [header-entity.jpg](../headers/header-entity.jpg) | [entity.png](./figures/entity.png) |
 | Seventh | [owner.html](./owner.html) | [header-owner.jpg](../headers/header-owner.jpg) | [owner-split.png](./figures/owner-split.png), [owner-roles.png](./figures/owner-roles.png) |
+| Eighth | [approve.html](./approve.html) | [header-approve.jpg](../headers/header-approve.jpg) | [approve-write.png](./figures/approve-write.png), [approve-chain.png](./figures/approve-chain.png) |
 
 The covers are 1280×720, which is the 16:9 shape LinkedIn crops to. LinkedIn's stated optimum is 1920×1080. These will not be cropped into a different shape.
 
@@ -43,7 +44,7 @@ After an article is published, put its LinkedIn URL in [urls.json](./urls.json) 
 
 The picture is inserted where the cursor is. Place the cursor first, then upload. If you upload before you place the cursor, the picture lands at the last place you clicked, often at the end.
 
-Do this once for every yellow line. The main article has three. The seventh has two. Each of the others has one.
+Do this once for every yellow line. The main article has three. The seventh and the eighth have two. Each of the others has one.
 
 1. Click into the line that says `Insert image:` and the file name.
 2. Delete that whole line. The cursor stays on the empty line between the paragraph above and the paragraph below.
@@ -63,7 +64,7 @@ In-article pictures may be PNG, JPEG, or WEBP. These diagrams are PNG.
 
 Open **Manage**, then **Preview**. Read past each picture and check that the sentence above it and the sentence below it are the ones that were there in the HTML file.
 
-Then click **Next**, and **Publish**. You can edit the article after it is up, which is how you add the links between the eight.
+Then click **Next**, and **Publish**. You can edit the article after it is up, which is how you add the links between the nine.
 
 ## Rebuild after the draft changes
 

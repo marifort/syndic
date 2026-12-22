@@ -1,8 +1,8 @@
 # Articles
 
-Eight drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
+Nine drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
 
-The main article is the map. A reader can share it with no setup. The seven that follow do not retell it. Each one opens on the piece the main article only names.
+The main article is the map. A reader can share it with no setup. The eight that follow do not retell it. Each one opens on the piece the main article only names.
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
@@ -14,6 +14,7 @@ The main article is the map. A reader can share it with no setup. The seven that
 | Fifth | [One image: SPIRE, Vault, OpenFGA, and the model](#image) | Which process SPIRE names, what you keep, and what is not in this tree |
 | Sixth | [Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep](#entity) | Who applies the table, who publishes tuples, who submits the rule, and what `conf/real/` replaces |
 | Seventh | [The agent asks, the gateway decides: who defines each setting in MCP, OpenFGA, and Vault](#owner) | What the agent may decide, what only the gateway decides, who owns each file, and who may change it |
+| Eighth | [The agent proposes, a person approves: write approval, single-use tokens, and a two-agent chain](#approve) | Why a write waits for the person, why a write token writes once, and whose name is on a call two agents share |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -59,7 +60,7 @@ What the gateway includes starts as five tools. None of them pays a vendor. A ne
 - `search_policy` returns the clause from the rule you named, or the decline. A question about staff pay does not open the payroll file, and the ledger is not read.
 - `match_invoice` reads the invoice and sets `payable` from the published rule. The database login is revoked before that result returns.
 - `match_receipt` does the same for a goods receipt.
-- `record_invoice` inserts an invoice. `payable` waits for a later question.
+- `record_invoice` inserts an invoice, after the person approves the fields. `payable` waits for a later question.
 - `list_decisions` returns the audit lines to the auditor. The password is not in them.
 
 A product catalog is the worked addition. `match_product` reads a product by name. `record_product` inserts one. The same pattern fits the next table: `match_<name>` for the question, and `record_<name>` when the Record screen should insert. The steps are [Adding a model](./NEW_MODEL.md#product-step-by-step).
@@ -143,7 +144,7 @@ flowchart TD
 
 Read the figure from the top. The clerk does not talk to the database. Syndic borrows a password, reads the row, and gives the password back before the answer leaves.
 
-The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from the published rule, which is [The model writes the sentence](#rule). Inserting a new invoice, or a product, is a different tool, and the flag waits: [Recording stores the row](#record). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
+The call only starts if both the person and the program are allowed. That check is [Every call has two names on it](#two-names). The yes or no on the row comes from the published rule, which is [The model writes the sentence](#rule). Inserting a new invoice, or a product, is a different tool, and the flag waits: [Recording stores the row](#record). That insert waits for the person to approve the fields: [The agent proposes, a person approves](#approve). The process that publishes the rule cannot borrow the Vault password. That split is [One image](#image).
 
 Months later an auditor can open that same decision. The line is the one [the question article](#question) lists.
 
@@ -188,6 +189,8 @@ OpenFGA stores relationships, not invoices. There is no tuple that says "Alice m
 Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob's group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. A refused exchange is written down too. When the person's token does not verify, the audit line has an empty subject, because a claim nobody verified is never logged as a person. When the workload token is not one SPIRE issued, the line names the person and leaves the actor empty. Alice can ask about an invoice. She cannot read the decision log. The auditor's group can.
 
 The token Syndic issues is an on-behalf-of token. Its subject is the person. Its actor is the agent's SPIFFE ID. Its audience is `syndic`, which is a different audience from the front door. It lasts two minutes. On `tools/list` and `tools/call`, that token and the workload JWT both have to be present, and the actor inside the token has to be the same SPIFFE ID as the workload header. `initialize` does not check either one. The model is not given the token or the workload JWT.
+
+A second program may exchange that token once more, with its own SPIFFE JWT. OpenFGA has to allow both programs. The subject stays the person, and the first program is nested inside the actor. A third program is refused. That chain is [The agent proposes, a person approves](#approve).
 
 When Syndic later logs in to Vault, it fetches a third JWT, for itself, with audience `vault.syndic.example`. Vault's role accepts only the gateway's SPIFFE ID. That login is [One question, after the door opens](#question). What the model may write once both names have passed is [The model writes the sentence](#rule).
 
@@ -298,12 +301,15 @@ flowchart TD
   said["A clerk says:<br/>record this row"]
   fields["The model returns<br/>a JSON object<br/>of the write columns"]
   allow["OpenFGA allows<br/>the person and<br/>the program on<br/>the record tool"]
+  approve["The person approves<br/>those exact fields"]
   insert["The connector's<br/>Vault role inserts<br/>one row, then<br/>is revoked"]
   stored["The card names<br/>the row. payable<br/>waits"]
-  said --> fields --> allow --> insert --> stored
+  said --> fields --> allow --> approve --> insert --> stored
 ```
 
 The screen calls `record_invoice` or `record_product` as Alice, with the accounts-payable agent's SPIFFE JWT. OpenFGA has to allow Alice and that agent on that tool. The first call returns the fields and an approval id. After the person approves those exact fields, Syndic logs in to Vault as itself and mints the role named on the write block. For an invoice that role is `ap-invoice-record`. It can insert into `invoices` and read vendors and purchase orders. For a product it is `ap-product-record`, and it can insert into `products`. Each is a different role from the match role that only reads. Both roles live on the connector file. `VAULT_RECORD_ROLE`, when set, replaces the role for `record_invoice`. The write token id is single use.
+
+Until Approve, the card reads `Approve these fields before the row is written`, and the credential reads `Not minted. Waiting for approval.` Deny writes nothing. Why the write waits, what the approval is bound to, and why the same token cannot write twice is [The agent proposes, a person approves](#approve).
 
 Syndic stamps the session with the person's name. For an invoice it checks that the vendor exists and that the purchase order, when named, belongs to that vendor. For a product it assigns `product_id` under lock `100` when the JSON id is null, using the next number after the highest id. It inserts the row, tells Vault to revoke the role, and returns the stored fields. The password, the role name, and any lease id stay out of that result. `payable` is not evaluated on this call.
 
@@ -412,7 +418,7 @@ Cover: [header-owner.jpg](./headers/header-owner.jpg)
 
 ## The agent asks, the gateway decides: who defines each setting in MCP, OpenFGA, and Vault
 
-This is the seventh follow, and it comes last. [The main article](#password) says the gateway, and not the agent, holds the tools. A reviewer's next question is who decides what is in them, and who may change it. This article is that answer. The page for a deployment is [Who defines what](./OWNERSHIP.md).
+This is the seventh follow. [The main article](#password) says the gateway, and not the agent, holds the tools. A reviewer's next question is who decides what is in them, and who may change it. This article is that answer. The page for a deployment is [Who defines what](./OWNERSHIP.md).
 
 Not every internal prototype needs this. It is what a security review asks for. The reviewer has to see, in one place, everything an agent can read or write, and has to be able to stop someone from quietly widening it. Four reasons put the definitions in the gateway.
 
@@ -478,5 +484,69 @@ Read each pair as one owner and the file that owner changes. In a company of thr
 The control a reviewer cares about is that the person who proposes a change is not the person who publishes it. In the lab, the controller submits a rule and the auditor publishes it. The fixtures have to pass and the version has to rise. The directory editor submits and publishes tuples, after the reference checks pass. That is a check, and it is not a second person. A connector holds SQL, which is the data owner's. The Connectors tab saves it with no second person, and Save reloads the gateway. In a deployment, connector files should arrive through the company's own change process, a pull request, a review, and a deploy, and the gateway should mount them read-only.
 
 The lab's person menu is not a login. Until the company's login sits in front of the Rules process, "a second person approves" is a workflow and not an enforced control. That is the lab telling you what it is. [One image](#image) lists what a company replaces. [A new kind of row](#entity) shows the same split at work: the operator applies the table, the directory editor publishes the tuples, the controller submits the rule, and the auditor publishes it.
+
+https://github.com/marifort/syndic
+
+<a id="approve"></a>
+
+Cover: [header-approve.jpg](./headers/header-approve.jpg)
+
+## The agent proposes, a person approves: write approval, single-use tokens, and a two-agent chain in MCP, OpenFGA, and Vault
+
+This follows [the main article](#password). [The record article](#record) says the model fills in the fields and the screen calls the record tool. A reviewer reading that asks three questions. What stops an agent from writing a row nobody looked at? What stops the same token from writing twice? When one agent hands the work to another, whose name is on the call? This article is those three answers.
+
+A read and a write are different risks. A read that goes wrong is a wrong sentence, and the person can see it. A write that goes wrong is a row in the ledger, and the ERP may pay it. So the gateway treats them differently. A read finishes on the first call. A write waits for a person.
+
+```mermaid
+flowchart TD
+  said["A clerk says:<br/>record invoice 4416"]
+  fields["The model returns<br/>the write columns"]
+  pending["The gateway returns<br/>the fields and an<br/>approval id.<br/>Vault is not called"]
+  person["The person reads<br/>those fields"]
+  approve["Approve: the gateway<br/>checks the person,<br/>program, tool, fields,<br/>and token"]
+  deny["Deny:<br/>nothing is written"]
+  write["The Vault role inserts<br/>one row, then<br/>is revoked"]
+  replay["The same token<br/>again: refused"]
+  said --> fields --> pending --> person
+  person --> approve --> write --> replay
+  person --> deny
+```
+
+The first call to `record_invoice` does not insert. OpenFGA still has to allow the person and the program on the tool. The gateway checks the fields the same way as before, so a boolean, a negative amount, `NaN`, or a SQL string is refused here. Then it stores a pending approval and returns. The approval holds the person, the program, the tool, a SHA-256 digest of the exact fields, and the id of the token that made the call. It lasts 120 seconds. The answer to the agent is those fields and the approval id. Vault is not called. The audit line says `pending`, with `vault_login` false.
+
+The lab screen shows that answer as a card: `Approve these fields before the row is written`, with the vendor, the amount, the purchase order, and the invoice number, and the credential `Not minted. Waiting for approval.` Postgres has no row yet.
+
+The second call carries the approval id. The gateway checks it against everything it stored. A different person, program, tool, or token is refused. So is a changed field: an amount moved from 640 to 641 after the person looked is `approval does not match these fields`. An approval that was already used, was denied, or is older than 120 seconds is refused. Each of those stops before Vault. When everything matches, the gateway marks the approval used, mints the write role, inserts the row, and revokes the role before the answer, the way [the record article](#record) describes. Deny marks the approval used and writes nothing.
+
+The second control is on the token. Every exchanged token now carries an id, `jti`. A read may reuse the two-minute token. A write may not. After a write succeeds, the gateway keeps that id, and the same token presented for a write again is `this write token was already used`. That stops a retry loop, or a copied request, from writing the row twice.
+
+On 21 Dec 2026 this laptop ran it on the lab page as Alice. "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." came back pending, with no row. Approve wrote invoice 4416 once. Replay this write came back `this write token was already used`, and the count for 4416 stayed 1. "Record invoice 4418 for Northwind, 210 dollars, purchase order 900." was denied, and a `SELECT` for 4418 returned zero rows.
+
+The third control is for two agents. A planner agent often takes the person's request and hands one step to a specialist. If the planner passes its own token on, the gateway loses which program handed it over. If each agent has its own login, the gateway loses the person. RFC 8693, the token exchange standard, already has the answer: the `act` claim can nest.
+
+```mermaid
+flowchart TD
+  alice["Alice's token<br/>from the identity<br/>provider"]
+  planner["The planner agent<br/>exchanges it with<br/>its SPIFFE JWT"]
+  hop1["Token 1:<br/>sub alice,<br/>act planner-agent"]
+  ap["The AP agent<br/>exchanges token 1<br/>with its SPIFFE JWT"]
+  hop2["Token 2:<br/>sub alice,<br/>act ap-agent,<br/>planner-agent inside"]
+  tool["The AP agent<br/>calls match_invoice"]
+  third["A third agent:<br/>delegation depth<br/>exceeded"]
+  alice --> planner --> hop1 --> ap --> hop2 --> tool
+  hop2 --> third
+```
+
+In the lab the planner is a fourth container from the same image. It runs as uid 1004, and SPIRE names it `planner-agent`. It exchanges Alice's token with its own SPIFFE JWT. OpenFGA lets it enter `tool:console`, so it receives a token. OpenFGA gives it no executor tuple on any ledger tool, so it cannot read an invoice itself. The AP agent then exchanges the planner's token with its own SPIFFE JWT. The gateway asks OpenFGA again about every program on the chain. The new token's subject is still Alice. Its `act` names the AP agent, and the planner is nested inside that claim. The gateway log prints the chain: `planner-agent -> ap-agent`.
+
+The chain has limits. It stops at two hops, so a third program is refused with `delegation depth exceeded`. The same program cannot hop twice: `actor is already in the delegation chain`. An exchanged token presented as the person's own assertion is still refused. Only the gateway logs in to Vault.
+
+On the lab page the checkbox is "Ask through the planner agent". With it on, the Northwind 9800 question returned the same `Pay invoice 4411`, and the card read `Asked by alice through the planner agent, then the AP agent`.
+
+Ten new unit tests name these refusals, among them the nested actor, the same actor hopping again, the third hop, an approval bound to person, program, tool, fields, and token, a changed field, a different token, deny, expiry, and the single-use write token. The suite is now 42 tests, and CI runs all of them on every push. The list is [Syndic in five minutes](./SECURITY_OVERVIEW.md#the-new-checks).
+
+Here is what this does not prove yet. The approval is a second call from the same agent program, carrying the same token. The model never receives the approval id, and in the lab only the Approve button sends it. The gateway still cannot tell a person's click from the agent program sending that id on its own. Tying the approval to the person needs a second proof from the person, such as a fresh sign-in or a push to their phone through the identity provider. That is not in this image. The pending approvals and the used token ids are files on one gateway, so two gateways behind a load balancer would need a shared store. The 120 seconds is the lab's choice.
+
+For a reviewer, the short version is three sentences. A write waits for a person and is bound to the exact fields that person saw. A write token writes once. Two agents may share a call, and the person stays the subject.
 
 https://github.com/marifort/syndic

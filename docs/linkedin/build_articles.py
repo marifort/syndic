@@ -43,6 +43,7 @@ FIGURE_NAMES = {
     "image": ["image"],
     "entity": ["entity"],
     "owner": ["owner-split", "owner-roles"],
+    "approve": ["approve-write", "approve-chain"],
 }
 
 FIGURE_ALT = {
@@ -78,8 +79,8 @@ FIGURE_ALT = {
     ),
     "record": (
         "A clerk asks to record a row. The model returns a JSON object of the write columns. OpenFGA allows "
-        "the person and the program. The connector role inserts one row and is revoked. The card names the row. "
-        "Payable waits."
+        "the person and the program. The person approves those exact fields. The connector role inserts one row "
+        "and is revoked. The card names the row. Payable waits."
     ),
     "image": (
         "The image holds the gateway, the Rules process, and the demo page. You keep the identity provider, "
@@ -99,6 +100,16 @@ FIGURE_ALT = {
     "entity": (
         "The operator applies the table and the Vault role. The directory editor publishes who may call. "
         "The controller submits the rule. The auditor publishes it. Accounts payable asks and records."
+    ),
+    "approve-write": (
+        "A clerk asks to record an invoice. The model returns the write columns. The gateway returns the fields "
+        "and an approval id without calling Vault. The person approves or denies. On approve the Vault role "
+        "inserts one row and is revoked. The same token presented again is refused."
+    ),
+    "approve-chain": (
+        "The planner agent exchanges Alice's token with its SPIFFE JWT. The AP agent exchanges that token with "
+        "its own. The new token keeps Alice as the subject and nests the planner inside the actor. The AP agent "
+        "calls match_invoice. A third agent is refused."
     ),
 }
 

@@ -1,0 +1,10 @@
+flowchart TD
+  alice["Alice's token<br/>from the identity<br/>provider"]
+  planner["The planner agent<br/>exchanges it with<br/>its SPIFFE JWT"]
+  hop1["Token 1:<br/>sub alice,<br/>act planner-agent"]
+  ap["The AP agent<br/>exchanges token 1<br/>with its SPIFFE JWT"]
+  hop2["Token 2:<br/>sub alice,<br/>act ap-agent,<br/>planner-agent inside"]
+  tool["The AP agent<br/>calls match_invoice"]
+  third["A third agent:<br/>delegation depth<br/>exceeded"]
+  alice --> planner --> hop1 --> ap --> hop2 --> tool
+  hop2 --> third

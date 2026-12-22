@@ -1,0 +1,12 @@
+flowchart TD
+  said["A clerk says:<br/>record invoice 4416"]
+  fields["The model returns<br/>the write columns"]
+  pending["The gateway returns<br/>the fields and an<br/>approval id.<br/>Vault is not called"]
+  person["The person reads<br/>those fields"]
+  approve["Approve: the gateway<br/>checks the person,<br/>program, tool, fields,<br/>and token"]
+  deny["Deny:<br/>nothing is written"]
+  write["The Vault role inserts<br/>one row, then<br/>is revoked"]
+  replay["The same token<br/>again: refused"]
+  said --> fields --> pending --> person
+  person --> approve --> write --> replay
+  person --> deny
