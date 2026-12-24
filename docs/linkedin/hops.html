@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One call on the Ask screen: thirty-nine hops from the question to the sentence</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>One call on the Ask screen: thirty-nine hops from the question to the sentence</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-hops.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/hops-verdict.png, figures/hops-read.png, figures/hops-lanes.png, figures/hops-payroll.png, figures/hops-vault.png, figures/login-okta.png, figures/login-entra.png</p>
+  <figure class="cover">
+    <img src="../headers/header-hops.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This follows <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#question">the question article</a>. That article names the calls inside one Northwind question. This article is the same call as the lab screen draws it: one hop per check, eight lanes, green for allowed and red for refused. A reader can follow the sequence without opening the code.</p>
+<p>The lab page is http://127.0.0.1:8787 after ./scripts/bootstrap.sh. The person menu reads alice · accounts payable. The rule is ap.pay. The question is &quot;Can we pay Northwind&#x27;s packing-supplies invoice for 9800?&quot; On 24 Dec 2026 this laptop ran that question. The headline was Pay invoice 4411. Under the sheet the screen drew 39 hops.</p>
+<figure class="diagram"><p class="marker">Insert image: hops-verdict.png</p><img src="figures/hops-verdict.png" alt="The Ask screen after Alice&#x27;s Northwind 9800 question. The headline is Pay invoice 4411. payable is true. Policy, Explanation, and Query sit under the facts."></figure>
+<figure class="diagram"><p class="marker">Insert image: hops-read.png</p><img src="figures/hops-read.png" alt="Alice asks. The front door checks the person token, the SPIRE JWT, and OpenFGA on tool:console. The resource door runs search_policy, keeps payroll closed, and opens corpus:ap. The model names the filter. Vault mints a one-query role, the SELECT runs, and the role is revoked. The rule sets payable, and the model writes the sentence."></figure>
+<p>The picture is the six stages of that call. The screen itself is longer, because each OpenFGA tuple is its own hop. Read the lanes first. Person, Agent, SPIRE, Gateway, OpenFGA, Vault, Ledger, and Model. A hop is an arrow from one lane to another. The caption names the check. The line under it names the person, the group, the permission, and the object.</p>
+<figure class="diagram"><p class="marker">Insert image: hops-lanes.png</p><img src="figures/hops-lanes.png" alt="The first hops of that call. Eight lanes run across the top. Hop 1 is the question. The model has not been asked yet."></figure>
+<p>Green means that check allowed the call. Red means that check refused. A red hop does not always stop the call. On this payable question, hops 19, 20, and 21 are red: accounts payable has no reader_group on corpus:payroll, Alice is not a reader of that corpus, and the AP agent is not a reader_agent there. The note under each of those hops says the deny is required. The payroll memo stays closed. The call continues, and corpus:ap opens.</p>
+<figure class="diagram"><p class="marker">Insert image: hops-payroll.png</p><img src="figures/hops-payroll.png" alt="Hops 19, 20, and 21 on the same call. Each caption is red. The note under each hop says the deny is required."></figure>
+<p>The first stage is the question. Alice asks. The agent receives the sentence. The model has not been asked yet.</p>
+<p>The second stage is the front door. The agent received a front-door token for audience pay-gateway. SPIRE named uid 1001 spiffe://syndic.example/workload/ap-agent. The gateway verified that workload JWT, accepted both proofs at POST /oauth/token, and asked OpenFGA four questions on tool:console: Alice is a member of accounts payable, the group has allowed_group, Alice has asker, and the AP agent has executor. Then the gateway issued the two-minute resource token. Subject Alice. Actor the AP agent. Audience syndic. The person&#x27;s original token is left behind. MCP, Postgres, and Vault never see it.</p>
+<p>The third stage is the resource door. initialize returns protocol metadata and checks neither token. The agent fetches a fresh workload JWT. search_policy then requires both proofs again, and act has to match that workload. OpenFGA checks the named tool, then the two corpora. The payroll denies come first. The accounts-payable corpus is allowed. search_policy returns the pay clause. Vault is not called on this stage.</p>
+<p>The fourth stage is the filter. tools/list publishes the columns a filter may name. The model sees the question and those columns. It returns a where list. It holds no token, and it sends no SQL. The later tools/call is still the OpenFGA check.</p>
+<p>The fifth stage is the ledger. OpenFGA checks tool:match_invoice. The gateway fetches its own workload JWT for audience vault.syndic.example. Vault mints ap-invoice-match. The session is stamped with Alice. The connector SELECT runs. The lease is revoked before the JSON is built.</p>
+<figure class="diagram"><p class="marker">Insert image: hops-vault.png</p><img src="figures/hops-vault.png" alt="Hop 36. Vault minted a one-query login, then took it back. The SELECT and the rule follow. The model writes the sentence on hop 39."></figure>
+<p>The sixth stage is the answer. The published rule sets payable. For invoice 4411 that flag is true. The model writes the sentence under that flag. It still holds no token or password.</p>
+<p>A student can stop at any hop and ask what would have happened if that check had failed. The next article is those other walks: Bob, the payroll question, and the planner. The calls inside the boxes, and what one audit line stores, stay in <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#question">the question article</a>. The two proofs on the front door stay in <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#two-names">Every call has two names on it</a>.</p>
+<p>The lab still uses stand-ins. The person&#x27;s token is HMAC. SPIRE names the program from the Unix user. The person menu is not a login. This laptop has exchanged one live Entra token and one live Okta token. When the lab is pointed at Okta or at Entra, the same page hides the person menu. The header reads Not signed in, and Login opens that issuer. Ask and Record stay closed until the person signs in. A customer&#x27;s issuer is the next proof, on their services. The sequence on the screen is the lab&#x27;s explanation of one call. <a href="https://github.com/marifort/syndic/blob/main/docs/SECURITY_OVERVIEW.md">Syndic in five minutes</a> is the reviewer page, including what the checks do not show.</p>
+<figure class="diagram"><p class="marker">Insert image: login-okta.png</p><img src="figures/login-okta.png" alt="The Ask page with Okta login on, before sign-in. The header reads Not signed in. Login is the action. The card says Sign in to ask."></figure>
+<figure class="diagram"><p class="marker">Insert image: login-entra.png</p><img src="figures/login-entra.png" alt="The Ask page with Entra login on, before sign-in. The same Login card is on the page. Login opens the Entra issuer."></figure>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

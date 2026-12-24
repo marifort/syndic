@@ -6,9 +6,19 @@ The cover is a different picture. It is the banner above the title. A diagram is
 
 Publish from a desktop browser. The article editor is not in the LinkedIn phone app.
 
-## The nine articles
+## The eleven articles
 
-Publish the main article first, then the eight that follow.
+Publish the main article first, then the ten that follow. The ninth and the tenth are the January pair: one call on the Ask screen, then where that sequence stops and what the auditor keeps.
+
+## Scheduled
+
+These three articles are scheduled on LinkedIn. After each one is up, put its URL in [urls.json](./urls.json).
+
+| Date | Article |
+|---|---|
+| Tuesday 12 January 2027 | [approve.html](./approve.html) — The agent proposes, a person approves |
+| Monday 18 January 2027 | [hops.html](./hops.html) — One call on the Ask screen |
+| Thursday 21 January 2027 | [stops.html](./stops.html) — Where the sequence stops |
 
 | Article | Paste this file | Cover, above the title | Diagrams, in the body |
 |---|---|---|---|
@@ -21,6 +31,8 @@ Publish the main article first, then the eight that follow.
 | Sixth | [entity.html](./entity.html) | [header-entity.jpg](../headers/header-entity.jpg) | [entity.png](./figures/entity.png) |
 | Seventh | [owner.html](./owner.html) | [header-owner.jpg](../headers/header-owner.jpg) | [owner-split.png](./figures/owner-split.png), [owner-roles.png](./figures/owner-roles.png) |
 | Eighth | [approve.html](./approve.html) | [header-approve.jpg](../headers/header-approve.jpg) | [approve-write.png](./figures/approve-write.png), [approve-chain.png](./figures/approve-chain.png) |
+| Ninth | [hops.html](./hops.html) | [header-hops.jpg](../headers/header-hops.jpg) | [hops-verdict.png](./figures/hops-verdict.png), [hops-read.png](./figures/hops-read.png), [hops-lanes.png](./figures/hops-lanes.png), [hops-payroll.png](./figures/hops-payroll.png), [hops-vault.png](./figures/hops-vault.png), [login-okta.png](./figures/login-okta.png), [login-entra.png](./figures/login-entra.png) |
+| Tenth | [stops.html](./stops.html) | [header-stops.jpg](../headers/header-stops.jpg) | [stops-walks.png](./figures/stops-walks.png), [stops-bob.png](./figures/stops-bob.png), [stops-bob-hops.png](./figures/stops-bob-hops.png), [stops-payroll.png](./figures/stops-payroll.png), [stops-payroll-hops.png](./figures/stops-payroll-hops.png), [stops-planner.png](./figures/stops-planner.png) |
 
 The covers are 1280×720, which is the 16:9 shape LinkedIn crops to. LinkedIn's stated optimum is 1920×1080. These will not be cropped into a different shape.
 
@@ -44,7 +56,7 @@ After an article is published, put its LinkedIn URL in [urls.json](./urls.json) 
 
 The picture is inserted where the cursor is. Place the cursor first, then upload. If you upload before you place the cursor, the picture lands at the last place you clicked, often at the end.
 
-Do this once for every yellow line. The main article has three. The seventh and the eighth have two. Each of the others has one.
+Do this once for every yellow line. The main article has three. The seventh and the eighth have two. The ninth has seven. The tenth has six. Each of the others has one.
 
 1. Click into the line that says `Insert image:` and the file name.
 2. Delete that whole line. The cursor stays on the empty line between the paragraph above and the paragraph below.
@@ -56,6 +68,8 @@ Leave the caption blank. The sentence before the picture already says what it sh
 
 Two of the figures are wider than the others: `password-architecture.png` and `image.png`. They use the same upload step. On a phone the column is narrow, so those two are easier to read on a computer, or with the phone turned sideways. The other figures are a single column and stay readable in the article width.
 
+The ninth and the tenth also carry screenshots of the Ask screen. Those pictures are wide. Hover each one and choose the large size, so the headline, the lanes, and the hop captions stay readable. `login-okta.png` and `login-entra.png` are the same page with Login in place of the person menu.
+
 Do not put these PNGs in the cover slot. The cover stays the header jpg.
 
 In-article pictures may be PNG, JPEG, or WEBP. These diagrams are PNG.
@@ -64,7 +78,7 @@ In-article pictures may be PNG, JPEG, or WEBP. These diagrams are PNG.
 
 Open **Manage**, then **Preview**. Read past each picture and check that the sentence above it and the sentence below it are the ones that were there in the HTML file.
 
-Then click **Next**, and **Publish**. You can edit the article after it is up, which is how you add the links between the nine.
+Then click **Next**, and **Publish**. You can edit the article after it is up, which is how you add the links between the eleven.
 
 ## Rebuild after the draft changes
 

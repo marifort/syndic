@@ -373,9 +373,17 @@ def present_answer(user: str, groups: list[str], question: str, agent: str, poli
     return record
 
 
-def _call_match(token: str, svid: str, tool: str, where: list, hops: list) -> tuple[dict | None, str | None]:
+def _call_match(
+    token: str, svid: str, tool: str, where: list, hops: list, user: str, role: str, spiffe_id: str,
+) -> tuple[dict | None, str | None]:
     _status, match_doc = mcp("tools/call", token, svid, {"name": tool, "arguments": {"where": where}}, 3)
     match, match_err, match_hops = tool_payload(match_doc)
+    if _status == 200:
+        hops.append(trace(
+            "token", user, role, "on-behalf-of", "mcp", "allow",
+            f"{tool} on the resource door POST /mcp. Bearer token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+            spiffe_id,
+        ))
     hops.extend(match_hops)
     return match, match_err
 
@@ -420,6 +428,10 @@ def ask(
 ) -> dict:
     groups = [role]
     hops = [trace("request", user, role, "ask", "question", "allow", question)]
+    hops.append(trace(
+        "token", user, role, "assertion", GATEWAY_AUDIENCE, "allow",
+        f"Person token for the front door. Audience {GATEWAY_AUDIENCE}. The agent does not keep it.",
+    ))
     try:
         token, spiffe_id, reason, exchange_hops = exchange(user, groups, assertion, via_planner=via_planner)
     except Exception as exc:  # noqa: BLE001
@@ -439,9 +451,19 @@ def ask(
     post_json(f"{GATEWAY}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     hops.append(trace("initialize", user, role, "none", "mcp", "allow", "initialize does not check either token", spiffe_id))
     _spiffe, svid = fetch_svid(GATEWAY_AUDIENCE)
+    hops.append(trace(
+        "spire", user, role, "jwt-svid", spiffe_id, "allow",
+        f"AP agent fetched a fresh workload JWT for the MCP call. Audience {GATEWAY_AUDIENCE}", spiffe_id,
+    ))
     rule = rule_by_id(rule_id)
     _status, policy_doc = mcp("tools/call", token, svid, {"name": "search_policy", "arguments": {"query": question, "rule": rule_id}}, 2)
     policy, policy_err, policy_hops = tool_payload(policy_doc)
+    if not policy_err and policy is not None:
+        hops.append(trace(
+            "token", user, role, "on-behalf-of", "mcp", "allow",
+            f"search_policy on the resource door POST /mcp. Bearer token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+            spiffe_id,
+        ))
     hops.extend(policy_hops)
     if policy_err or policy is None:
         record = present_refusal(user, groups, question, spiffe_id, policy_err or "search_policy failed", hops, display)
@@ -455,6 +477,12 @@ def ask(
     if passages and rule:
         # The agent has no connector file. What a filter may name comes from tools/list.
         _listed, listing = mcp("tools/list", token, svid, {}, 4)
+        if _listed == 200:
+            hops.append(trace(
+                "token", user, role, "on-behalf-of", "mcp", "allow",
+                f"tools/list on the resource door POST /mcp. Bearer token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+                spiffe_id,
+            ))
         columns = filter_columns(listing, str(passages[0]["tool"]))
         hops.append(trace(
             "tools/list", user, role, "tool", str(passages[0]["tool"]),
@@ -481,7 +509,7 @@ def ask(
             remember(record)
             return record
         if where:
-            match, match_err = _call_match(token, svid, passages[0]["tool"], where, hops)
+            match, match_err = _call_match(token, svid, passages[0]["tool"], where, hops, user, role, spiffe_id)
             if match_err and any(phrase in match_err for phrase in ("cannot filter", "is not a column", "does not take", "did not name")):
                 where, named_error = name_rows(question, columns, match_err)
                 if named_error or not where:
@@ -489,7 +517,7 @@ def ask(
                     record["headline"] = "The ledger call was refused"
                     remember(record)
                     return record
-                match, match_err = _call_match(token, svid, passages[0]["tool"], where, hops)
+                match, match_err = _call_match(token, svid, passages[0]["tool"], where, hops, user, role, spiffe_id)
             if match_err or match is None:
                 record = present_refusal(user, groups, question, spiffe_id, match_err or f"{passages[0]['tool']} failed", hops, display)
                 record["headline"] = "The ledger call was refused"
@@ -498,7 +526,7 @@ def ask(
             if match.get("found") is False:
                 narrower = _without_absence(where)
                 if narrower and narrower != where:
-                    again, again_err = _call_match(token, svid, passages[0]["tool"], narrower, hops)
+                    again, again_err = _call_match(token, svid, passages[0]["tool"], narrower, hops, user, role, spiffe_id)
                     if again and not again_err:
                         match = again
             sheet_headline = str(match.get("headline") or rule.get("when_missing") or "")

@@ -1,0 +1,11 @@
+flowchart TD
+  bob["Bob asks the<br/>same pay question"]
+  noBob["Nine hops.<br/>No tool token.<br/>Vault is not called"]
+  payq["Alice asks staff<br/>compensation"]
+  decline["Twenty-seven hops.<br/>Payroll stays closed.<br/>The ledger is not read"]
+  planner["Alice asks through<br/>the planner"]
+  chain["Fifty-two hops.<br/>Same Pay invoice 4411.<br/>Chain named"]
+  file["The auditor opens<br/>the signed audit file"]
+  bob --> noBob --> file
+  payq --> decline --> file
+  planner --> chain --> file

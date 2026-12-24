@@ -451,6 +451,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         groups = [str(item) for item in claims.get("groups") or []]
         token = issue_obo(subject, actor, groups, RESOURCE_AUDIENCE, _obo_private, prior_act=prior_act)
+        hops.append(hop(
+            "token", subject, role, "issue", RESOURCE_AUDIENCE, "allow",
+            f"Two-minute on-behalf-of token. Subject {subject}. Actor {actor}. Audience {RESOURCE_AUDIENCE}.",
+            actor,
+        ))
         chain = " -> ".join(reversed(actor_chain({"act": nest_preview(actor, prior_act)})))
         print(f"exchanged sub={subject} role={role} act={actor} chain={chain} aud={RESOURCE_AUDIENCE}", flush=True)
         self._send(200, {
@@ -662,7 +667,8 @@ class Handler(BaseHTTPRequestHandler):
             vault_revoke(token, lease_id)
             hops.append(hop(
                 "vault", subject, vault_role, "SELECT", connector.tables, "allow",
-                f"Session stamped {application_name}. Credential revoked before the result returned.", GATEWAY_ID,
+                f"Vault minted {vault_role}. Session stamped {application_name}. Credential revoked before the result returned.",
+                GATEWAY_ID,
             ))
         except Exception as exc:  # noqa: BLE001
             self._vault_failed(
@@ -673,6 +679,11 @@ class Handler(BaseHTTPRequestHandler):
         if application_name != subject:
             self._tool_error(msg_id, "database session was not stamped with the person", status=500)
             return
+        hops.append(hop(
+            "ledger", subject, role, "SELECT", connector.name, "allow",
+            f"Read {len(rows)} row(s) with the connector SELECT. The caller sent a filter, not SQL.",
+            GATEWAY_ID,
+        ))
         ROLE_PATH.write_text(username + "\n")
         decisions = [_decision_row(rule, connector, row) for row in rows]
         if decisions:

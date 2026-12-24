@@ -5,6 +5,7 @@ Writes one HTML file per article, an index, and the Mermaid sources under
 figures/. Render the sources with mermaid-cli after this script. The article
 wording stays in docs/ARTICLES.md. This file only changes the shape LinkedIn
 can accept: no Mermaid, no table, and a marked line where each picture goes.
+A Markdown image in the article is a screenshot already stored under figures/.
 """
 
 from __future__ import annotations
@@ -44,6 +45,23 @@ FIGURE_NAMES = {
     "entity": ["entity"],
     "owner": ["owner-split", "owner-roles"],
     "approve": ["approve-write", "approve-chain"],
+    "hops": [
+        "hops-verdict",
+        "hops-read",
+        "hops-lanes",
+        "hops-payroll",
+        "hops-vault",
+        "login-okta",
+        "login-entra",
+    ],
+    "stops": [
+        "stops-walks",
+        "stops-bob",
+        "stops-bob-hops",
+        "stops-payroll",
+        "stops-payroll-hops",
+        "stops-planner",
+    ],
 }
 
 FIGURE_ALT = {
@@ -110,6 +128,60 @@ FIGURE_ALT = {
         "The planner agent exchanges Alice's token with its SPIFFE JWT. The AP agent exchanges that token with "
         "its own. The new token keeps Alice as the subject and nests the planner inside the actor. The AP agent "
         "calls match_invoice. A third agent is refused."
+    ),
+    "hops-read": (
+        "Alice asks. The front door checks the person token, the SPIRE JWT, and OpenFGA on tool:console. "
+        "The resource door runs search_policy, keeps payroll closed, and opens corpus:ap. The model names "
+        "the filter. Vault mints a one-query role, the SELECT runs, and the role is revoked. The rule sets "
+        "payable, and the model writes the sentence."
+    ),
+    "stops-walks": (
+        "Bob's pay question stops after nine hops with no tool token. Alice's payroll question keeps the "
+        "memo closed and does not read the ledger. Alice through the planner still pays invoice 4411, and "
+        "the chain is named. The auditor then opens the signed audit file."
+    ),
+    "hops-verdict": (
+        "The Ask screen after Alice's Northwind 9800 question. The headline is Pay invoice 4411. "
+        "payable is true. Policy, Explanation, and Query sit under the facts."
+    ),
+    "hops-lanes": (
+        "The first hops of that call. Eight lanes run across the top. Hop 1 is the question. "
+        "The model has not been asked yet."
+    ),
+    "hops-payroll": (
+        "Hops 19, 20, and 21 on the same call. Each caption is red. The note under each hop says "
+        "the deny is required."
+    ),
+    "hops-vault": (
+        "Hop 36. Vault minted a one-query login, then took it back. The SELECT and the rule follow. "
+        "The model writes the sentence on hop 39."
+    ),
+    "login-okta": (
+        "The Ask page with Okta login on, before sign-in. The header reads Not signed in. Login is "
+        "the action. The card says Sign in to ask."
+    ),
+    "login-entra": (
+        "The Ask page with Entra login on, before sign-in. The same Login card is on the page. "
+        "Login opens the Entra issuer."
+    ),
+    "stops-bob": (
+        "Bob's Northwind 9800 question. The headline is No tool token. payable is not reached."
+    ),
+    "stops-bob-hops": (
+        "The end of Bob's sequence. Hop 7 and hop 8 are red. Hop 9 still draws the AP agent's "
+        "executor check. The call stops."
+    ),
+    "stops-payroll": (
+        "Alice's staff compensation question. The headline is Outside accounts payable. "
+        "payable is not evaluated."
+    ),
+    "stops-payroll-hops": (
+        "The payroll denies on that question. The three corpus:payroll checks are red. The note "
+        "says the deny is required."
+    ),
+    "stops-planner": (
+        "Alice's Northwind 9800 question through the planner. The headline is still Pay invoice 4411. "
+        "The asked line names the planner agent, then the AP agent."
     ),
 }
 
@@ -260,6 +332,11 @@ def blocks(body: str):
         if line.strip() == "":
             i += 1
             continue
+        image = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", line.strip())
+        if image:
+            yield ("image", image.group(2))
+            i += 1
+            continue
         if line.startswith("```mermaid"):
             i += 1
             buf: list[str] = []
@@ -297,6 +374,7 @@ def blocks(body: str):
             if (
                 lines[i].startswith("```")
                 or lines[i].startswith("|")
+                or lines[i].startswith("![")
                 or re.match(r"- ", lines[i])
                 or re.match(r"\d+\. ", lines[i])
             ):
@@ -370,12 +448,21 @@ def main() -> None:
             elif kind == "table":
                 items = "".join(f"<li>{html.escape(item)}</li>" for item in table_items(payload))
                 parts.append(f"<ol>{items}</ol>")
-            elif kind == "mermaid":
+            elif kind in {"mermaid", "image"}:
                 if figure_index >= len(names):
                     raise SystemExit(f"{article_id} has more diagrams than FIGURE_NAMES")
                 stem = names[figure_index]
                 figure_index += 1
-                (FIGURES / f"{stem}.mmd").write_text(payload + "\n")
+                if kind == "mermaid":
+                    (FIGURES / f"{stem}.mmd").write_text(payload + "\n")
+                else:
+                    image_stem = Path(payload).stem
+                    if image_stem != stem:
+                        raise SystemExit(
+                            f"{article_id} image {image_stem} does not match FIGURE_NAMES {stem}"
+                        )
+                    if not (FIGURES / f"{stem}.png").exists():
+                        raise SystemExit(f"missing screenshot figures/{stem}.png")
                 alt = html.escape(FIGURE_ALT[stem], quote=True)
                 parts.append(
                     "<figure class=\"diagram\">"
@@ -416,7 +503,7 @@ def main() -> None:
             "</li>"
         )
     follow = len(index_items) - 1
-    follow_word = ["one", "two", "three", "four", "five", "six", "seven", "eight"][follow - 1]
+    follow_word = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][follow - 1]
     index_banner = f"""<section class="banner">
   <h1>LinkedIn articles</h1>
   <p>Open an article, select its text, and paste it into LinkedIn. The steps for placing a diagram in the middle of the text are in <a href="PUBLISHING.md">PUBLISHING.md</a>.</p>

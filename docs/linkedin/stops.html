@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where the sequence stops: Bob, the closed payroll memo, and the auditor&#x27;s file</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>Where the sequence stops: Bob, the closed payroll memo, and the auditor&#x27;s file</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-stops.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/stops-walks.png, figures/stops-bob.png, figures/stops-bob-hops.png, figures/stops-payroll.png, figures/stops-payroll-hops.png, figures/stops-planner.png</p>
+  <figure class="cover">
+    <img src="../headers/header-stops.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This follows <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#hops">the hop article</a>. That article reads one payable Alice call, hop by hop. A reviewer then asks three questions. Where does the same screen stop? Which red hops are supposed to stay red? After the call, what does the auditor keep? This article is those three answers.</p>
+<p>The Ask screen is the same page. Change the person, the question, or the planner checkbox, and the hop list changes with the call. On 24 Dec 2026 this laptop ran the three walks below.</p>
+<figure class="diagram"><p class="marker">Insert image: stops-walks.png</p><img src="figures/stops-walks.png" alt="Bob&#x27;s pay question stops after nine hops with no tool token. Alice&#x27;s payroll question keeps the memo closed and does not read the ledger. Alice through the planner still pays invoice 4411, and the chain is named. The auditor then opens the signed audit file."></figure>
+<p>Bob in engineering asks the Northwind 9800 question. The screen draws nine hops. The person token and the AP agent&#x27;s workload JWT both arrive. OpenFGA records that Bob is a member of engineering, then refuses: engineering has no allowed_group on tool:console, and Bob is not an asker there. The AP agent&#x27;s executor check on that tool is still drawn. The call stops anyway, because the person and the group did not pass. The headline is No tool token. payable is not reached. The ledger line is Not contacted. The model was not called. Vault is not on that sequence.</p>
+<figure class="diagram"><p class="marker">Insert image: stops-bob.png</p><img src="figures/stops-bob.png" alt="Bob&#x27;s Northwind 9800 question. The headline is No tool token. payable is not reached."></figure>
+<figure class="diagram"><p class="marker">Insert image: stops-bob-hops.png</p><img src="figures/stops-bob-hops.png" alt="The end of Bob&#x27;s sequence. Hop 7 and hop 8 are red. Hop 9 still draws the AP agent&#x27;s executor check. The call stops."></figure>
+<p>Alice asks &quot;What is staff compensation?&quot; The screen draws 27 hops. The front door opens. search_policy runs. The three payroll checks are red, the same required deny as on a pay question. The decline comes back: this corpus does not include payroll. There is no tools/list, no Vault hop, and no ledger hop. The headline is Outside accounts payable. payable is not evaluated. The ledger line is Not read.</p>
+<figure class="diagram"><p class="marker">Insert image: stops-payroll.png</p><img src="figures/stops-payroll.png" alt="Alice&#x27;s staff compensation question. The headline is Outside accounts payable. payable is not evaluated."></figure>
+<figure class="diagram"><p class="marker">Insert image: stops-payroll-hops.png</p><img src="figures/stops-payroll-hops.png" alt="The payroll denies on that question. The three corpus:payroll checks are red. The note says the deny is required."></figure>
+<p>Alice ticks <strong>Ask through the planner agent</strong> and asks the Northwind 9800 question again. The screen draws 52 hops. The planner, uid 1004, exchanges Alice&#x27;s token first. OpenFGA lets planner-agent enter tool:console. The AP agent then exchanges that hop. The person stays Alice. The actor is the AP agent, and the planner is nested inside act. The later tool hops name the AP agent. The planner has no executor tuple on match_invoice, so it does not read the ledger itself. The headline is still Pay invoice 4411. The asked line is Asked by alice through the planner agent, then the AP agent. The chain is planner-agent → ap-agent. Vault is still minted only by the gateway.</p>
+<figure class="diagram"><p class="marker">Insert image: stops-planner.png</p><img src="figures/stops-planner.png" alt="Alice&#x27;s Northwind 9800 question through the planner. The headline is still Pay invoice 4411. The asked line names the planner agent, then the AP agent."></figure>
+<p>Those three walks are how the screen is used for study. One person, one question, one checkbox, and the hop list shows where the call stopped, where a red hop was the closed corpus, and where a second program joined the chain. <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#approve">The agent proposes, a person approves</a> is the write path and the two-agent chain in product language. This article is the same facts as the sequence on the page.</p>
+<p>The auditor&#x27;s job starts after that reading. The hops on Ask, and the hops on Decisions, explain the call. The record the auditor keeps is the gateway audit file. Every allowed tool call, and every refusal, appends one JSON line to AUDIT_PATH. The line is signed. Each signed line holds the SHA-256 of the line before it. GET /audit/jwks is the public key. list_decisions returns those lines to a caller OpenFGA allows on tool:decision-log. Alice has no such relationship. The auditor&#x27;s group does. The tool drops lease_id if an error line recorded one. What one success line stores is <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#question">the question article</a>. <a href="https://github.com/marifort/syndic/blob/main/docs/CONTRACTS.md">Contracts</a> is the write this image already does.</p>
+<p>On the same laptop run, Bob&#x27;s refusal was a line with decision block, vault_login false, and the reason caller denied. engineering has no allowed_group on tool:console. Alice&#x27;s match_invoice success was a line with decision allow, payable true, vault_login true, rule ap.pay version 2. The payroll question left a search_policy line with payable not evaluated and vault_login false. Those lines are what a later review opens. The coloured sequence is how a person sees the same call while the lab is running.</p>
+<p>Here is what the sequence does not prove. The screen is the lab demo. A customer&#x27;s agent takes those calls and does not have to draw hops. The lab person token is HMAC. The person menu is not a login. The scan of the agent container is a separate check, and a clean scan is not a proof of absence. The tokens are bearer tokens with a two-minute life. The gateway holds keys. A deployment should still ship the audit lines to a store that only appends. <a href="https://github.com/marifort/syndic/blob/main/docs/SECURITY_OVERVIEW.md#what-the-checks-do-not-show">Syndic in five minutes</a> is that list for a reviewer.</p>
+<p>For a reader who wants the short version: follow one call on the screen, change one thing and watch where it stops, then open the signed file. The hops teach the call. The file is the record.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

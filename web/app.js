@@ -40,6 +40,8 @@
   var decisions = [];
   var catalog = null;
   var loginOn = false;
+  var signedIn = false;
+  var signinGate = document.getElementById("signin-gate");
 
   function tone(value) {
     if (value === "true" || value === true) return "is-true";
@@ -133,15 +135,95 @@
   function hopEnds(hop) {
     var name = hop.hop || "";
     var object = hop.object || "";
+    var permission = hop.permission || "";
+    var detail = hop.detail || "";
     if (name === "request") return ["Person", "Agent"];
-    if (name === "spire") return [object.indexOf("pay-gateway") === -1 ? "Agent" : "Gateway", "SPIRE"];
-    if (name === "token" || name === "initialize" || name === "tools/list") return ["Agent", "Gateway"];
+    if (name === "spire") {
+      if (detail.indexOf("verified") >= 0 || object.indexOf("pay-gateway") >= 0) return ["Gateway", "SPIRE"];
+      return ["Agent", "SPIRE"];
+    }
+    if (name === "token" && permission === "issue") return ["Gateway", "Agent"];
+    if (name === "token" || name === "initialize" || name === "tools/list" || name === "planner") return ["Agent", "Gateway"];
     if (name === "openfga" || name === "corpus") return ["Gateway", "OpenFGA"];
     if (name === "policy") return ["Gateway", "Agent"];
     if (name === "vault") return ["Gateway", "Vault"];
     if (name === "ledger") return ["Gateway", "Ledger"];
     if (name === "model") return ["Agent", "Model"];
     return ["Gateway", "Gateway"];
+  }
+
+  function hopTitle(hop) {
+    var name = hop.hop || "";
+    var permission = hop.permission || "";
+    var object = hop.object || "";
+    var detail = hop.detail || "";
+    var user = hop.user || "the person";
+    var role = hop.role || "the group";
+    if (name === "request") return "The person asked the question";
+    if (name === "token" && permission === "assertion") return "The person arrived as a front-door token";
+    if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "The agent fetched a fresh workload token for MCP";
+    if (name === "spire" && detail.indexOf("Gateway workload") >= 0) return "The gateway fetched its own workload token for Vault";
+    if (name === "spire" && detail.indexOf("verified") >= 0) return "The gateway verified the program token";
+    if (name === "spire") return "The agent fetched its workload token";
+    if (name === "token" && permission === "exchange") return "The gateway accepted both proofs at the front door";
+    if (name === "token" && permission === "issue") return "The gateway issued the resource token";
+    if (name === "token" && permission === "delegate") return "The gateway nested the prior program on the token";
+    if (name === "token" && permission === "on-behalf-of") return "The resource door checked both proofs again";
+    if (name === "token") return "The gateway checked a token";
+    if (name === "planner") return "The planner exchanged the person's token first";
+    if (name === "openfga" && permission === "member") return user + " is checked as a member of " + role;
+    if (name === "openfga" && permission === "allowed_group") return role + " is checked for allowed_group on " + object;
+    if (name === "openfga" && permission === "asker") return user + " is checked as asker on " + object;
+    if (name === "openfga" && permission === "executor") return "The program is checked as executor on " + object;
+    if (name === "openfga" && permission === "reader_group") return role + " is checked for reader_group on " + object;
+    if (name === "openfga" && permission === "reader") return user + " is checked as reader on " + object;
+    if (name === "openfga" && permission === "reader_agent") return "The program is checked as reader_agent on " + object;
+    if (name === "openfga") return "OpenFGA checked " + (permission || "access") + " on " + object;
+    if (name === "corpus") return "The payroll corpus stayed closed";
+    if (name === "initialize") return "MCP initialize opened the resource door";
+    if (name === "policy") return "search_policy returned the clause or the decline";
+    if (name === "tools/list") return "The agent read the filter schema";
+    if (name === "model" && permission === "where") return "The model named the filter";
+    if (name === "model" && permission === "explanation") return "The model wrote the sentence";
+    if (name === "model") return "The model answered";
+    if (name === "vault") return "Vault minted a one-query login, then took it back";
+    if (name === "ledger") return hop.decision === "deny" ? "The ledger returned no matching row" : "The gateway ran the connector SELECT";
+    if (name === "rule") return "The published rule set payable";
+    return name || "Hop";
+  }
+
+  function hopNote(hop) {
+    var name = hop.hop || "";
+    var permission = hop.permission || "";
+    var object = hop.object || "";
+    var detail = hop.detail || "";
+    if (name === "request") return "The person starts the call. The agent receives the question. The model has not been asked yet.";
+    if (name === "token" && permission === "assertion") return "This token names the person and the group. Its audience is pay-gateway, the front door. MCP, Postgres, and Vault never see it.";
+    if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "tools/list and tools/call need a new workload JWT beside the resource token. The actor inside that token has to be this same program.";
+    if (name === "spire" && detail.indexOf("Gateway workload") >= 0) return "Only the gateway logs in to Vault. Audience is vault.syndic.example. The subject has to be the gateway SPIFFE ID.";
+    if (name === "spire" && detail.indexOf("verified") >= 0) return "The program proof is a SPIFFE JWT, or a Kubernetes service-account token. Audience is pay-gateway. A token minted for Vault is refused here.";
+    if (name === "spire") return "SPIRE names the program from the Unix user. In the lab, uid 1001 is the AP agent. The workload JWT lasts two minutes.";
+    if (name === "token" && permission === "exchange") return "POST /oauth/token is the front door. The person token and the program token both have audience pay-gateway. The requested audience for the new token is syndic.";
+    if (name === "token" && permission === "issue") return "The person stays sub. The program becomes act. Audience is syndic, the resource door. The person's original token is left behind.";
+    if (name === "token" && permission === "delegate") return "A second program may hop once. The person stays the subject. The prior actor is nested inside act. A third hop is refused.";
+    if (name === "token" && permission === "on-behalf-of") return "POST /mcp is the resource door. Authorization carries the syndic token. X-Workload-SVID carries a fresh workload JWT. act has to match that workload.";
+    if (name === "planner") return "The planner may enter tool:console. It has no executor tuple on a ledger tool, so the AP agent makes the later tool call.";
+    if (name === "openfga" && object === "tool:console") return "Exchange is allowed only when the person, the group, and the program all pass on tool:console. Both names have to pass.";
+    if (name === "openfga" && object.indexOf("tool:") === 0) return "The named tool is checked again. A person who may enter tool:console still needs asker and allowed_group on this tool, and the program still needs executor.";
+    if (name === "openfga" && object === "corpus:payroll") return hop.decision === "deny" ? "This deny is required. corpus:payroll has no reader tuple, so the payroll memo is not opened. The call continues." : "A payroll reader grant would stop this tool. The memo stays closed.";
+    if (name === "openfga" && object.indexOf("corpus:") === 0) return "The clause comes from a corpus the person and the program may read. Vault is not called on search_policy.";
+    if (name === "openfga") return "OpenFGA decides the person, the group, and the program. A missing tuple is a refusal.";
+    if (name === "corpus") return "The tool refuses to open payroll even if a reader tuple were ever granted.";
+    if (name === "initialize") return "initialize returns protocol metadata only. It checks neither token. The model never receives either token.";
+    if (name === "policy") return "The selected rule's words choose the clause or the decline. A decline word wins. The ledger is not opened on this hop.";
+    if (name === "tools/list") return "The agent has no connector file. tools/list publishes the columns a filter may name. OpenFGA is not asked per tool on this call. The later tools/call is the check.";
+    if (name === "model" && permission === "where") return "The model sees the question and the identifying columns. It returns a where list. It does not receive a token, and it does not send SQL.";
+    if (name === "model" && permission === "explanation") return "payable and the headline are already set. The model writes the sentence under that flag. It still holds no token or password.";
+    if (name === "vault") return "Vault mints a throwaway Postgres user for this query. The gateway uses it, revokes the lease, and only then builds the JSON. The password is not in the answer.";
+    if (name === "ledger" && hop.decision === "deny") return "Zero matching rows still drop the role. The rule's missing case is used after the credential is gone.";
+    if (name === "ledger") return "The session is stamped with the person's name. The connector SELECT is fixed. The caller cannot filter on a decide column such as vendor status or remaining balance.";
+    if (name === "rule") return "The published rule runs once per row, after revoke. The hit policy sets payable. The model does not set the flag.";
+    return detail;
   }
 
   function renderHops(hops) {
@@ -162,6 +244,9 @@
     var label = document.createElement("p");
     label.className = "kicker";
     label.textContent = "Sequence";
+    var intro = document.createElement("p");
+    intro.className = "seq-intro";
+    intro.textContent = "Each step is one hop on this call. Green allowed. Red refused. A payroll deny is the closed corpus, and a successful call continues.";
     var diagram = document.createElement("div");
     diagram.className = "seq";
     diagram.style.setProperty("--lanes", String(lanes.length));
@@ -194,11 +279,15 @@
       copy.className = "seq-copy";
       var caption = document.createElement("p");
       caption.className = "seq-caption " + hopState(hop.decision);
-      caption.textContent = (index + 1) + " " + (hop.hop || "hop") + " " + (hop.decision || "");
+      caption.textContent = (index + 1) + "  " + hopTitle(hop) + "  ·  " + (hop.decision || "");
+      var parties = document.createElement("p");
+      parties.className = "seq-parties";
+      parties.textContent = message.from + " → " + message.to;
       var values = document.createElement("p");
       values.className = "seq-values";
       values.textContent = [hop.user, hop.role, hop.permission, hop.object].filter(Boolean).join(" · ");
       copy.appendChild(caption);
+      copy.appendChild(parties);
       copy.appendChild(values);
       if (hop.detail) {
         var detail = document.createElement("p");
@@ -206,6 +295,10 @@
         detail.textContent = hop.detail;
         copy.appendChild(detail);
       }
+      var note = document.createElement("p");
+      note.className = "seq-note";
+      note.textContent = hopNote(hop);
+      copy.appendChild(note);
       var arrow = document.createElement("div");
       arrow.className = "seq-arrow";
       var start = Math.min(from, to);
@@ -228,6 +321,7 @@
     diagram.appendChild(heads);
     diagram.appendChild(stage);
     wrap.appendChild(label);
+    wrap.appendChild(intro);
     wrap.appendChild(diagram);
     return wrap;
   }
@@ -246,7 +340,7 @@
 
   function rowSheet(row) {
     var block = document.createElement("div");
-    block.className = "verdict";
+    block.className = "verdict row-verdict";
     var headline = document.createElement("p");
     headline.className = "headline";
     headline.textContent = row.headline || "";
@@ -322,6 +416,8 @@
       article.appendChild(verdict);
       article.appendChild(facts);
     }
+    article.appendChild(policy);
+    article.appendChild(explanationBlock);
     if (record.statement) {
       var query = document.createElement("div");
       query.className = "block";
@@ -329,14 +425,12 @@
       queryLabel.className = "kicker";
       queryLabel.textContent = "Query";
       var queryBody = document.createElement("p");
-      queryBody.className = "body";
+      queryBody.className = "body code";
       queryBody.textContent = record.statement;
       query.appendChild(queryLabel);
       query.appendChild(queryBody);
       article.appendChild(query);
     }
-    article.appendChild(policy);
-    article.appendChild(explanationBlock);
     var hops = renderHops(record.hops);
     if (hops) article.appendChild(hops);
     article.appendChild(asked);
@@ -1026,6 +1120,21 @@
 
   function showTab(name, fromHash) {
     applyPerson();
+    var gated = loginOn && !signedIn;
+    if (signinGate) signinGate.hidden = !gated;
+    if (gated) {
+      askTab.hidden = true;
+      recordTab.hidden = true;
+      logTab.hidden = true;
+      policyTab.hidden = true;
+      productTab.hidden = true;
+      askPanel.hidden = true;
+      recordPanel.hidden = true;
+      logPanel.hidden = true;
+      policyPanel.hidden = true;
+      productPanel.hidden = true;
+      return;
+    }
     var allowed = allowedScreens();
     if (allowed.indexOf(name) === -1) name = allowed[0];
     askTab.setAttribute("aria-selected", name === "ask" ? "true" : "false");
@@ -1119,6 +1228,7 @@
   fetch("/api/session").then(function (response) { return response.json(); }).then(function (session) {
     if (!session.login) return;
     loginOn = true;
+    signedIn = !!session.signed_in;
     applyPerson();
     var menu = document.getElementById("person-menu");
     var box = document.getElementById("login-box");
@@ -1136,5 +1246,6 @@
       loginLink.hidden = false;
       logoutLink.hidden = true;
     }
+    showTab(tabFromHash[location.hash.slice(1)] || "ask", true);
   }).catch(function () {});
 })();

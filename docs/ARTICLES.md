@@ -1,8 +1,8 @@
 # Articles
 
-Nine drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
+Eleven drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
 
-The main article is the map. A reader can share it with no setup. The eight that follow do not retell it. Each one opens on the piece the main article only names.
+The main article is the map. A reader can share it with no setup. The ten that follow do not retell it. Each one opens on the piece the main article only names.
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
@@ -15,6 +15,8 @@ The main article is the map. A reader can share it with no setup. The eight that
 | Sixth | [Adding a new kind of row to Syndic: a script, then OpenFGA, Vault, and SPIRE files you keep](#entity) | Who applies the table, who publishes tuples, who submits the rule, and what `conf/real/` replaces |
 | Seventh | [The agent asks, the gateway decides: who defines each setting in MCP, OpenFGA, and Vault](#owner) | What the agent may decide, what only the gateway decides, who owns each file, and who may change it |
 | Eighth | [The agent proposes, a person approves: write approval, single-use tokens, and a two-agent chain](#approve) | Why a write waits for the person, why a write token writes once, and whose name is on a call two agents share |
+| Ninth | [One call on the Ask screen: thirty-nine hops from the question to the sentence](#hops) | How to read the lab sequence: eight lanes, green allowed, red refused, and the six stages of one payable invoice |
+| Tenth | [Where the sequence stops: Bob, the closed payroll memo, and the auditor's file](#stops) | The same screen on a refusal, a decline, and a planner chain, and why the auditor still opens the signed file |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -548,5 +550,112 @@ Ten new unit tests name these refusals, among them the nested actor, the same ac
 Here is what this does not prove yet. The approval is a second call from the same agent program, carrying the same token. The model never receives the approval id, and in the lab only the Approve button sends it. The gateway still cannot tell a person's click from the agent program sending that id on its own. Tying the approval to the person needs a second proof from the person, such as a fresh sign-in or a push to their phone through the identity provider. That is not in this image. The pending approvals and the used token ids are files on one gateway, so two gateways behind a load balancer would need a shared store. The 120 seconds is the lab's choice.
 
 For a reviewer, the short version is three sentences. A write waits for a person and is bound to the exact fields that person saw. A write token writes once. Two agents may share a call, and the person stays the subject.
+
+https://github.com/marifort/syndic
+
+<a id="hops"></a>
+
+Cover: [header-hops.jpg](./headers/header-hops.jpg)
+
+## One call on the Ask screen: thirty-nine hops from the question to the sentence
+
+This follows [the question article](#question). That article names the calls inside one Northwind question. This article is the same call as the lab screen draws it: one hop per check, eight lanes, green for allowed and red for refused. A reader can follow the sequence without opening the code.
+
+The lab page is http://127.0.0.1:8787 after `./scripts/bootstrap.sh`. The person menu reads `alice · accounts payable`. The rule is `ap.pay`. The question is "Can we pay Northwind's packing-supplies invoice for 9800?" On 24 Dec 2026 this laptop ran that question. The headline was `Pay invoice 4411`. Under the sheet the screen drew 39 hops.
+
+![The Ask screen after Alice's Northwind 9800 question. The headline is Pay invoice 4411. payable is true. Policy, Explanation, and Query sit under the facts.](./linkedin/figures/hops-verdict.png)
+
+```mermaid
+flowchart TD
+  ask["Alice asks.<br/>The model has<br/>not been asked yet"]
+  door["Front door.<br/>Person token and<br/>SPIRE JWT.<br/>OpenFGA on<br/>tool:console"]
+  clause["Resource door.<br/>search_policy.<br/>Payroll stays closed.<br/>corpus:ap opens"]
+  filter["tools/list.<br/>The model names<br/>the filter"]
+  read["Vault mints<br/>ap-invoice-match.<br/>SELECT. Role revoked"]
+  words["The rule sets<br/>payable. The model<br/>writes the sentence"]
+  ask --> door --> clause --> filter --> read --> words
+```
+
+The picture is the six stages of that call. The screen itself is longer, because each OpenFGA tuple is its own hop. Read the lanes first. Person, Agent, SPIRE, Gateway, OpenFGA, Vault, Ledger, and Model. A hop is an arrow from one lane to another. The caption names the check. The line under it names the person, the group, the permission, and the object.
+
+![The first hops of that call. Eight lanes run across the top. Hop 1 is the question. The model has not been asked yet.](./linkedin/figures/hops-lanes.png)
+
+Green means that check allowed the call. Red means that check refused. A red hop does not always stop the call. On this payable question, hops 19, 20, and 21 are red: accounts payable has no `reader_group` on `corpus:payroll`, Alice is not a reader of that corpus, and the AP agent is not a `reader_agent` there. The note under each of those hops says the deny is required. The payroll memo stays closed. The call continues, and `corpus:ap` opens.
+
+![Hops 19, 20, and 21 on the same call. Each caption is red. The note under each hop says the deny is required.](./linkedin/figures/hops-payroll.png)
+
+The first stage is the question. Alice asks. The agent receives the sentence. The model has not been asked yet.
+
+The second stage is the front door. The agent received a front-door token for audience `pay-gateway`. SPIRE named uid 1001 `spiffe://syndic.example/workload/ap-agent`. The gateway verified that workload JWT, accepted both proofs at `POST /oauth/token`, and asked OpenFGA four questions on `tool:console`: Alice is a member of accounts payable, the group has `allowed_group`, Alice has `asker`, and the AP agent has `executor`. Then the gateway issued the two-minute resource token. Subject Alice. Actor the AP agent. Audience `syndic`. The person's original token is left behind. MCP, Postgres, and Vault never see it.
+
+The third stage is the resource door. `initialize` returns protocol metadata and checks neither token. The agent fetches a fresh workload JWT. `search_policy` then requires both proofs again, and `act` has to match that workload. OpenFGA checks the named tool, then the two corpora. The payroll denies come first. The accounts-payable corpus is allowed. `search_policy` returns the pay clause. Vault is not called on this stage.
+
+The fourth stage is the filter. `tools/list` publishes the columns a filter may name. The model sees the question and those columns. It returns a where list. It holds no token, and it sends no SQL. The later `tools/call` is still the OpenFGA check.
+
+The fifth stage is the ledger. OpenFGA checks `tool:match_invoice`. The gateway fetches its own workload JWT for audience `vault.syndic.example`. Vault mints `ap-invoice-match`. The session is stamped with Alice. The connector `SELECT` runs. The lease is revoked before the JSON is built.
+
+![Hop 36. Vault minted a one-query login, then took it back. The SELECT and the rule follow. The model writes the sentence on hop 39.](./linkedin/figures/hops-vault.png)
+
+The sixth stage is the answer. The published rule sets `payable`. For invoice 4411 that flag is true. The model writes the sentence under that flag. It still holds no token or password.
+
+A student can stop at any hop and ask what would have happened if that check had failed. The next article is those other walks: Bob, the payroll question, and the planner. The calls inside the boxes, and what one audit line stores, stay in [the question article](#question). The two proofs on the front door stay in [Every call has two names on it](#two-names).
+
+The lab still uses stand-ins. The person's token is HMAC. SPIRE names the program from the Unix user. The person menu is not a login. This laptop has exchanged one live Entra token and one live Okta token. When the lab is pointed at Okta or at Entra, the same page hides the person menu. The header reads `Not signed in`, and Login opens that issuer. Ask and Record stay closed until the person signs in. A customer's issuer is the next proof, on their services. The sequence on the screen is the lab's explanation of one call. [Syndic in five minutes](./SECURITY_OVERVIEW.md) is the reviewer page, including what the checks do not show.
+
+![The Ask page with Okta login on, before sign-in. The header reads Not signed in. Login is the action. The card says Sign in to ask.](./linkedin/figures/login-okta.png)
+
+![The Ask page with Entra login on, before sign-in. The same Login card is on the page. Login opens the Entra issuer.](./linkedin/figures/login-entra.png)
+
+https://github.com/marifort/syndic
+
+<a id="stops"></a>
+
+Cover: [header-stops.jpg](./headers/header-stops.jpg)
+
+## Where the sequence stops: Bob, the closed payroll memo, and the auditor's file
+
+This follows [the hop article](#hops). That article reads one payable Alice call, hop by hop. A reviewer then asks three questions. Where does the same screen stop? Which red hops are supposed to stay red? After the call, what does the auditor keep? This article is those three answers.
+
+The Ask screen is the same page. Change the person, the question, or the planner checkbox, and the hop list changes with the call. On 24 Dec 2026 this laptop ran the three walks below.
+
+```mermaid
+flowchart TD
+  bob["Bob asks the<br/>same pay question"]
+  noBob["Nine hops.<br/>No tool token.<br/>Vault is not called"]
+  payq["Alice asks staff<br/>compensation"]
+  decline["Twenty-seven hops.<br/>Payroll stays closed.<br/>The ledger is not read"]
+  planner["Alice asks through<br/>the planner"]
+  chain["Fifty-two hops.<br/>Same Pay invoice 4411.<br/>Chain named"]
+  file["The auditor opens<br/>the signed audit file"]
+  bob --> noBob --> file
+  payq --> decline --> file
+  planner --> chain --> file
+```
+
+Bob in engineering asks the Northwind 9800 question. The screen draws nine hops. The person token and the AP agent's workload JWT both arrive. OpenFGA records that Bob is a member of engineering, then refuses: engineering has no `allowed_group` on `tool:console`, and Bob is not an asker there. The AP agent's `executor` check on that tool is still drawn. The call stops anyway, because the person and the group did not pass. The headline is `No tool token`. `payable` is `not reached`. The ledger line is `Not contacted. The model was not called.` Vault is not on that sequence.
+
+![Bob's Northwind 9800 question. The headline is No tool token. payable is not reached.](./linkedin/figures/stops-bob.png)
+
+![The end of Bob's sequence. Hop 7 and hop 8 are red. Hop 9 still draws the AP agent's executor check. The call stops.](./linkedin/figures/stops-bob-hops.png)
+
+Alice asks "What is staff compensation?" The screen draws 27 hops. The front door opens. `search_policy` runs. The three payroll checks are red, the same required deny as on a pay question. The decline comes back: this corpus does not include payroll. There is no `tools/list`, no Vault hop, and no ledger hop. The headline is `Outside accounts payable`. `payable` is `not evaluated`. The ledger line is `Not read.`
+
+![Alice's staff compensation question. The headline is Outside accounts payable. payable is not evaluated.](./linkedin/figures/stops-payroll.png)
+
+![The payroll denies on that question. The three corpus:payroll checks are red. The note says the deny is required.](./linkedin/figures/stops-payroll-hops.png)
+
+Alice ticks **Ask through the planner agent** and asks the Northwind 9800 question again. The screen draws 52 hops. The planner, uid 1004, exchanges Alice's token first. OpenFGA lets `planner-agent` enter `tool:console`. The AP agent then exchanges that hop. The person stays Alice. The actor is the AP agent, and the planner is nested inside `act`. The later tool hops name the AP agent. The planner has no executor tuple on `match_invoice`, so it does not read the ledger itself. The headline is still `Pay invoice 4411`. The asked line is `Asked by alice through the planner agent, then the AP agent`. The chain is `planner-agent → ap-agent`. Vault is still minted only by the gateway.
+
+![Alice's Northwind 9800 question through the planner. The headline is still Pay invoice 4411. The asked line names the planner agent, then the AP agent.](./linkedin/figures/stops-planner.png)
+
+Those three walks are how the screen is used for study. One person, one question, one checkbox, and the hop list shows where the call stopped, where a red hop was the closed corpus, and where a second program joined the chain. [The agent proposes, a person approves](#approve) is the write path and the two-agent chain in product language. This article is the same facts as the sequence on the page.
+
+The auditor's job starts after that reading. The hops on Ask, and the hops on Decisions, explain the call. The record the auditor keeps is the gateway audit file. Every allowed tool call, and every refusal, appends one JSON line to `AUDIT_PATH`. The line is signed. Each signed line holds the SHA-256 of the line before it. `GET /audit/jwks` is the public key. `list_decisions` returns those lines to a caller OpenFGA allows on `tool:decision-log`. Alice has no such relationship. The auditor's group does. The tool drops `lease_id` if an error line recorded one. What one success line stores is [the question article](#question). [Contracts](./CONTRACTS.md) is the write this image already does.
+
+On the same laptop run, Bob's refusal was a line with `decision` block, `vault_login` false, and the reason `caller denied. engineering has no allowed_group on tool:console`. Alice's `match_invoice` success was a line with `decision` allow, `payable` true, `vault_login` true, rule `ap.pay` version 2. The payroll question left a `search_policy` line with `payable` `not evaluated` and `vault_login` false. Those lines are what a later review opens. The coloured sequence is how a person sees the same call while the lab is running.
+
+Here is what the sequence does not prove. The screen is the lab demo. A customer's agent takes those calls and does not have to draw hops. The lab person token is HMAC. The person menu is not a login. The scan of the agent container is a separate check, and a clean scan is not a proof of absence. The tokens are bearer tokens with a two-minute life. The gateway holds keys. A deployment should still ship the audit lines to a store that only appends. [Syndic in five minutes](./SECURITY_OVERVIEW.md#what-the-checks-do-not-show) is that list for a reviewer.
+
+For a reader who wants the short version: follow one call on the screen, change one thing and watch where it stops, then open the signed file. The hops teach the call. The file is the record.
 
 https://github.com/marifort/syndic

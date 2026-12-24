@@ -26,12 +26,18 @@
           <option value="auditor">auditor · decisions</option>
         </select>
       </label>
-      <div class="who" id="login-box" hidden>
+      <div class="who login-box" id="login-box" hidden>
         <span id="login-who">Not signed in</span>
-        <a class="jump" id="login-link" href="/login">Login</a>
-        <a class="jump" id="logout-link" href="/logout" hidden>Logout</a>
+        <a class="login-action" id="login-link" href="/login">Login</a>
+        <a class="login-action secondary" id="logout-link" href="/logout" hidden>Logout</a>
       </div>
     </header>
+
+    <section class="group signin-gate" id="signin-gate" hidden>
+      <h2>Sign in to ask</h2>
+      <p class="quiet">This lab page uses the identity provider. Sign in, then ask or record as that person.</p>
+      <p class="signin-actions"><a class="login-action" href="/login">Login</a></p>
+    </section>
 
     <div id="panel-ask" role="tabpanel" aria-labelledby="tab-ask">
       <section class="group" aria-labelledby="ask-caller-title">
@@ -54,14 +60,14 @@
                 <option value="access">access</option>
               </select>
             </label>
-            <label class="field check" for="via-planner">Chain
-              <span class="check-row"><input id="via-planner" name="via_planner" type="checkbox"> Ask through the planner agent</span>
-            </label>
           </div>
+          <label class="chain" for="via-planner">
+            <input id="via-planner" name="via_planner" type="checkbox"> Ask through the planner agent
+          </label>
           <label class="kicker" for="question">Question</label>
           <div class="ask-row">
             <input id="question" name="question" type="text" maxlength="500" autocomplete="off" placeholder="Can we pay Northwind's packing-supplies invoice for 9800?" required>
-            <button type="submit" id="ask-submit">Ask</button>
+            <button type="submit" class="primary" id="ask-submit">Ask</button>
           </div>
         </form>
       </section>
@@ -95,7 +101,7 @@
           <label class="kicker" for="prompt">Prompt</label>
           <textarea id="prompt" name="prompt" maxlength="500" rows="3" required placeholder=""></textarea>
           <div class="ask-row">
-            <button type="submit" id="record-submit" disabled>Record</button>
+            <button type="submit" class="primary" id="record-submit" disabled>Record</button>
           </div>
         </form>
         <p class="quiet intro" id="record-intro"></p>
@@ -112,8 +118,8 @@
           <dl class="facts" id="pending-facts"></dl>
           <p class="quiet" id="pending-note">The model filled the fields. A person has to approve them. The model cannot approve.</p>
           <div class="ask-row pending-actions">
-            <button type="button" id="record-approve">Approve write</button>
-            <button type="button" id="record-deny">Deny</button>
+            <button type="button" class="primary" id="record-approve">Approve write</button>
+            <button type="button" class="danger" id="record-deny">Deny</button>
           </div>
         </article>
       </section>
