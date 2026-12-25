@@ -50,6 +50,8 @@ Syndic does not take in a general MCP tool gateway. The Marifort Gate tool check
 
 There is no SQL console in the product. Postgres is the ledger. The screens do not open a prompt, and the lab does not publish port 5432. A console attached to the Postgres container from outside, including one Docker Desktop shows, is a viewer of that same database. It is not a Syndic process.
 
+`tool:console` in OpenFGA is the permission to enter the front door. The gateway asks it on `POST /oauth/token`. A pass mints the two-minute token. A later tool is checked again on its own name. [Who may call](#who-may-call) is that check.
+
 ## Who uses it
 
 | Who | What they own |
@@ -64,7 +66,7 @@ There is no SQL console in the product. Postgres is the ledger. The screens do n
 
 ## The AP agent
 
-The AP agent is the program allowed to call the gateway for a person in accounts payable. Alice asks. The agent carries two proofs: Alice's identity, and its own workload identity, `spiffe://syndic.example/workload/ap-agent`. OpenFGA admits a program only when that program has an `executor` tuple on `tool:console`, and again on the tool being called. The reference store names the AP agent. Bob in engineering, and the notes bot at uid 1002, stop before any ledger call.
+The AP agent is the program allowed to call the gateway for a person in accounts payable. Alice asks. The agent carries two proofs: Alice's identity, and its own workload identity, `spiffe://syndic.example/workload/ap-agent`. OpenFGA admits the exchange only when the person is an `asker` on `tool:console` and the program has an `executor` tuple there. Each later tool checks those two relations again on its own name. The reference store names the AP agent. Bob in engineering, and the notes bot at uid 1002, stop before any ledger call.
 
 ## The demo page
 
@@ -387,6 +389,17 @@ A second business rule on a connector the gateway already knows is another YAML 
 
 The model has five types: `user`, `agent`, `group`, `tool`, and `corpus`. A person can call a tool by being a member of a group that is that tool's `allowed_group`. An agent can run a tool only with an `executor` tuple. A corpus works the same way: `reader_group` for people, `reader_agent` for the program. There is no direct "Alice may call match_invoice" tuple. Membership computes it.
 
+`tool:console` is the OpenFGA object for the front door. The gateway asks it on `POST /oauth/token`, before any tool call. Four questions have to pass:
+
+1. The person is a `member` of the group named on the assertion.
+2. That group has `allowed_group` on `tool:console`.
+3. The person is an `asker` on `tool:console`. OpenFGA computes that from the first two. There is no direct asker tuple.
+4. The program has `executor` on `tool:console`.
+
+Both names have to pass. A pass mints the two-minute on-behalf-of token. A fail returns HTTP 400. There is no tool token, no MCP call, and no model call. MCP, Postgres, and Vault never see the person's original token.
+
+Entering is the first check. Each later call is checked again on its own object. The auditor may enter, because access has `allowed_group` on `tool:console`, and then is allowed only on `tool:decision-log`. The planner may enter, and has no `executor` tuple on a ledger tool. Bob stops at the door, because engineering has no `allowed_group` on `tool:console`. The notes bot stops at the door, because `agent:notes-bot` has no `executor` tuple there.
+
 `python -m gateway install` writes these tuples and exits if a check comes back wrong.
 
 | Tuple | Meaning |
@@ -397,6 +410,7 @@ The model has five types: `user`, `agent`, `group`, `tool`, and `corpus`. A pers
 | `group:accounts-payable` allowed_group `tool:console` | Accounts payable may enter |
 | `group:access` allowed_group `tool:console` | Access may enter |
 | `agent:ap-agent` executor `tool:console` | The AP agent may enter |
+| `agent:planner-agent` executor `tool:console` | The planner may enter. It has no executor tuple on a ledger tool |
 | `group:accounts-payable` allowed_group `tool:search_policy` | Accounts payable may search the rule |
 | `agent:ap-agent` executor `tool:search_policy` | The AP agent may run that search |
 | `group:accounts-payable` allowed_group `tool:match_invoice` | Accounts payable may match an invoice |

@@ -148,6 +148,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .expectations { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
 .warn { color: var(--false); }
+.layout > *,
+.sheet,
+.connector-form,
+.connector-form .vertical-layout,
+.connector-form .vertical-layout-item,
+.connector-form .group-layout,
+.connector-form .group-layout-item {
+  min-width: 0;
+  max-width: 100%;
+}
 .connector-form { display: flex; flex-direction: column; gap: 12px; }
 .connector-form .control, .connector-form label.control { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; color: var(--muted); }
 .connector-form .label, .connector-form legend { color: var(--ink); }
@@ -161,6 +171,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: var(--ink);
   width: 100%;
   box-sizing: border-box;
+}
+.connector-form input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--accent);
+  justify-self: center;
 }
 .connector-form textarea { min-height: 96px; resize: vertical; }
 .connector-form fieldset {
@@ -176,6 +193,109 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border-radius: 8px;
   background: var(--surface-2);
   color: var(--ink);
+  width: auto;
+  align-self: flex-start;
+}
+.connector-form .validation:empty { display: none; }
+.connector-form .array-table-layout,
+.connector-form .array-control-layout {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 16px;
+}
+.connector-form .array-table-layout > header,
+.connector-form .array-control-layout > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 10px;
+  margin: 0 0 8px;
+}
+.connector-form .array-table-layout > header label,
+.connector-form .array-control-layout > header label {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-weight: 650;
+}
+.connector-form .array-table-layout > header button,
+.connector-form .array-control-layout > header button {
+  flex: 0 0 auto;
+}
+.connector-form .array-table-layout {
+  overflow-x: auto;
+}
+.connector-form .array-table-layout table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+}
+.connector-form .root_properties_write_properties_columns table {
+  min-width: 64rem;
+}
+.connector-form .array-table-layout th,
+.connector-form .array-table-layout td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+.connector-form .array-table-layout th {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.connector-form .array-table-layout th:nth-last-child(2) {
+  display: none;
+}
+.connector-form .array-table-layout td:nth-last-child(2) {
+  width: auto;
+  max-width: 14rem;
+  color: var(--false);
+  font-size: 12px;
+  white-space: normal;
+}
+.connector-form .array-table-layout td:nth-last-child(2):has(> span:empty) {
+  display: none;
+}
+.connector-form .array-table-layout td:last-child,
+.connector-form .array-table-layout th:last-child {
+  width: 1%;
+  padding-right: 0;
+  white-space: nowrap;
+}
+.connector-form .array-table-layout td > input[type="text"] {
+  min-width: 8.5rem;
+}
+.connector-form .array-table-layout td:has(> select),
+.connector-form .array-table-layout td > select {
+  min-width: 7.5rem;
+  width: 8.5rem;
+}
+.connector-form .root_properties_write_properties_columns td:nth-child(7) > input[type="text"] {
+  min-width: 16rem;
+}
+.connector-form .array-table-layout td:has(> input[type="checkbox"]) {
+  width: 1%;
+  text-align: center;
+}
+.connector-form .array-table-layout td:has(> input[type="checkbox"]) input {
+  display: block;
+  margin: 0 auto;
+}
+.connector-form .array-control-layout > .children > div {
+  border: 1.25px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 0 0 12px;
+  background: var(--surface);
+}
+.connector-form .child-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }
 @media (max-width: 800px) {
   .layout, .condition, .condition.is-expr, .tuple, .person, .fixture .row-fields, .grid, .graph { grid-template-columns: minmax(0, 1fr); }

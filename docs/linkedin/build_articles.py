@@ -62,6 +62,20 @@ FIGURE_NAMES = {
         "stops-payroll-hops",
         "stops-planner",
     ],
+    "record-hops": [
+        "record-hops-pending",
+        "record-hops-walk",
+        "record-hops-open",
+        "record-hops-wait",
+        "record-hops-approve",
+        "record-hops-recorded",
+        "record-hops-vault",
+        "record-hops-replay-open",
+        "record-hops-replay-hops",
+        "record-hops-deny",
+        "record-hops-deny-open",
+        "record-hops-deny-hops",
+    ],
 }
 
 FIGURE_ALT = {
@@ -182,6 +196,51 @@ FIGURE_ALT = {
     "stops-planner": (
         "Alice's Northwind 9800 question through the planner. The headline is still Pay invoice 4411. "
         "The asked line names the planner agent, then the AP agent."
+    ),
+    "record-hops-pending": (
+        "The Record screen after Alice's 4416 sentence. The headline is Approve these fields before "
+        "the row is written. The credential line is Not minted. Waiting for approval."
+    ),
+    "record-hops-walk": (
+        "Alice records invoice 4416. The pending card draws nineteen hops, and Vault is not drawn. "
+        "Hop 19 is the wait. Approve draws thirty hops, and Vault inserts then revokes. Replay draws "
+        "thirty-eight hops and refuses the write token. Deny on 4418 draws twenty-seven hops and writes nothing."
+    ),
+    "record-hops-open": (
+        "Hops 1 to 5 on the pending card. Hop 1 is the 4416 prompt. Hop 2 is the model filling the "
+        "write columns. Six lanes run across the top."
+    ),
+    "record-hops-wait": (
+        "Hops 16 to 19 on the pending card. Hops 16, 17, and 18 check tool:record_invoice. Hop 19 is "
+        "the wait. Vault is not on that sequence."
+    ),
+    "record-hops-approve": (
+        "Hops 19 to 21 on the recorded card. Hop 20 is the person approving these fields. The lanes "
+        "now include Vault and Ledger."
+    ),
+    "record-hops-recorded": (
+        "The Record screen after Approve. The headline is Invoice 4416 recorded. The Vault role was "
+        "revoked before the result returned."
+    ),
+    "record-hops-vault": (
+        "Hops 27 to 30 on the recorded card. The person approved these fields. Vault minted a write "
+        "login, then took it back. The gateway inserted the row."
+    ),
+    "record-hops-replay-open": (
+        "Hop 31 on the replay sequence. The caption is red. The same write token was presented again."
+    ),
+    "record-hops-replay-hops": (
+        "Hop 38 at the end of the replay sequence. The caption is red. A write token writes once."
+    ),
+    "record-hops-deny": (
+        "The Record screen after Deny on invoice 4418. The headline is The person denied this write. "
+        "The ledger line is Not written."
+    ),
+    "record-hops-deny-open": (
+        "Hop 20 on the Deny sequence. The caption is red. The person denied this write."
+    ),
+    "record-hops-deny-hops": (
+        "The end of the Deny sequence. Hop 27 is red. The note says Deny writes nothing. Vault is not called."
     ),
 }
 
@@ -503,7 +562,7 @@ def main() -> None:
             "</li>"
         )
     follow = len(index_items) - 1
-    follow_word = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][follow - 1]
+    follow_word = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"][follow - 1]
     index_banner = f"""<section class="banner">
   <h1>LinkedIn articles</h1>
   <p>Open an article, select its text, and paste it into LinkedIn. The steps for placing a diagram in the middle of the text are in <a href="PUBLISHING.md">PUBLISHING.md</a>.</p>

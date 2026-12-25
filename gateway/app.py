@@ -772,14 +772,18 @@ class Handler(BaseHTTPRequestHandler):
         values, problem = coerce(write, arguments)
         if problem:
             self._block(subject, actor, role, problem, write.tool, hops)
-            self._tool_error(msg_id, problem)
+            self._tool_error(msg_id, problem, hops=hops)
             return
         approval_id = str(arguments.get("approval_id") or "")
         if arguments.get("deny"):
             denied = deny_approval(approval_id, subject, actor)
             reason = denied or "The person denied this write. Nothing was written."
+            hops.append(hop(
+                "approval", subject, role, "denied", write.tool, "deny",
+                reason, actor,
+            ))
             self._block(subject, actor, role, reason, write.tool, hops)
-            self._tool_error(msg_id, reason)
+            self._tool_error(msg_id, reason, hops=hops)
             return
         if not approval_id:
             pending = open_approval(subject, actor, write.tool, values, jti)
@@ -816,15 +820,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         approval_err = take_approval(approval_id, subject, actor, write.tool, values, jti)
         if approval_err:
-            if write_seen(jti):
+            reused = write_seen(jti)
+            if reused:
                 approval_err = "this write token was already used"
+            hops.append(hop(
+                "approval", subject, role, "replay" if reused else "approved",
+                write.tool, "deny", approval_err, actor,
+            ))
             self._block(subject, actor, role, approval_err, write.tool, hops)
-            self._tool_error(msg_id, approval_err)
+            self._tool_error(msg_id, approval_err, hops=hops)
             return
         replay_err = consume_write(jti)
         if replay_err:
+            hops.append(hop(
+                "approval", subject, role, "replay", write.tool, "deny",
+                replay_err, actor,
+            ))
             self._block(subject, actor, role, replay_err, write.tool, hops)
-            self._tool_error(msg_id, replay_err)
+            self._tool_error(msg_id, replay_err, hops=hops)
             return
         hops.append(hop(
             "approval", subject, role, "approved", write.tool, "allow",
@@ -864,6 +877,10 @@ class Handler(BaseHTTPRequestHandler):
         ledger = "Row written. Credential revoked before the result returned."
         if not recorded:
             ledger = f"{reason}. Credential revoked before the result returned."
+        hops.append(hop(
+            "ledger", subject, role, "INSERT", write.table,
+            "allow" if recorded else "deny", ledger, GATEWAY_ID,
+        ))
         body = {
             "recorded": recorded,
             "on_behalf_of": subject,
@@ -954,10 +971,13 @@ class Handler(BaseHTTPRequestHandler):
             "content": [{"type": "text", "text": json.dumps(payload, default=str)}], "isError": False,
         }})
 
-    def _tool_error(self, msg_id, message: str, status: int = 200) -> None:
-        self._send(status, {"jsonrpc": "2.0", "id": msg_id, "result": {
+    def _tool_error(self, msg_id, message: str, status: int = 200, hops: list | None = None) -> None:
+        result: dict = {
             "content": [{"type": "text", "text": message}], "isError": True,
-        }})
+        }
+        if hops:
+            result["hops"] = hops
+        self._send(status, {"jsonrpc": "2.0", "id": msg_id, "result": result})
 
     def _body(self) -> tuple[dict | None, str | None]:
         length = int(self.headers.get("Content-Length", "0"))

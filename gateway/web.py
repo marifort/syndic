@@ -119,7 +119,8 @@ def tool_payload(doc: dict) -> tuple[dict | None, str | None, list]:
     result = doc.get("result") or {}
     if result.get("isError"):
         content = result.get("content") or [{}]
-        return None, str(content[0].get("text") or "tool failed"), []
+        hops = result.get("hops") if isinstance(result.get("hops"), list) else []
+        return None, str(content[0].get("text") or "tool failed"), hops
     content = result.get("content") or []
     if content and isinstance(content[0].get("text"), str):
         payload = json.loads(content[0]["text"])

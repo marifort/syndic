@@ -103,7 +103,7 @@ Vault then mints and revokes, as above.
 
 OpenFGA is read, not written. With `tuples: file`, which is the lab, every tuple in `policy/tuples.yaml` has to be in the store. A file tuple the store does not have is a refusal. A store tuple the file does not have is a warning. A reader on a closed corpus in the store is a refusal even when the file is clean.
 
-The lab then runs the allow and deny list below. `install` uses the same list. A result that differs is `refuse:` and names the user, the relation, the object, what the store returned, and what was expected.
+The lab then runs the allow and deny list below. `install` uses the same list. A result that differs is `refuse:` and names the user, the relation, the object, what the store returned, and what was expected. `tool:console` is the exchange. Alice and the auditor may enter. Bob may not. The notes bot may not run that exchange.
 
 | Who | Relation | Object | Result |
 |-----|----------|--------|--------|

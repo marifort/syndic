@@ -145,6 +145,7 @@
     if (name === "token" && permission === "issue") return ["Gateway", "Agent"];
     if (name === "token" || name === "initialize" || name === "tools/list" || name === "planner") return ["Agent", "Gateway"];
     if (name === "openfga" || name === "corpus") return ["Gateway", "OpenFGA"];
+    if (name === "approval") return ["Person", "Agent"];
     if (name === "policy") return ["Gateway", "Agent"];
     if (name === "vault") return ["Gateway", "Vault"];
     if (name === "ledger") return ["Gateway", "Ledger"];
@@ -159,6 +160,7 @@
     var detail = hop.detail || "";
     var user = hop.user || "the person";
     var role = hop.role || "the group";
+    if (name === "request" && permission === "record") return "The person sent the prompt";
     if (name === "request") return "The person asked the question";
     if (name === "token" && permission === "assertion") return "The person arrived as a front-door token";
     if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "The agent fetched a fresh workload token for MCP";
@@ -185,8 +187,16 @@
     if (name === "tools/list") return "The agent read the filter schema";
     if (name === "model" && permission === "where") return "The model named the filter";
     if (name === "model" && permission === "explanation") return "The model wrote the sentence";
+    if (name === "model" && permission === "fields") return hop.decision === "deny" ? "The model did not fill the write columns" : "The model filled in the write columns";
     if (name === "model") return "The model answered";
+    if (name === "approval" && permission === "pending") return "The write is waiting for the person";
+    if (name === "approval" && permission === "approved") return hop.decision === "deny" ? "The approval was refused" : "The person approved these fields";
+    if (name === "approval" && permission === "denied") return "The person denied this write";
+    if (name === "approval" && permission === "replay") return "The same write token was presented again";
+    if (name === "approval") return "The write waited for the person";
+    if (name === "vault" && permission === "INSERT") return "Vault minted a write login, then took it back";
     if (name === "vault") return "Vault minted a one-query login, then took it back";
+    if (name === "ledger" && permission === "INSERT") return hop.decision === "deny" ? "The ledger did not store the row" : "The gateway inserted the row";
     if (name === "ledger") return hop.decision === "deny" ? "The ledger returned no matching row" : "The gateway ran the connector SELECT";
     if (name === "rule") return "The published rule set payable";
     return name || "Hop";
@@ -197,6 +207,7 @@
     var permission = hop.permission || "";
     var object = hop.object || "";
     var detail = hop.detail || "";
+    if (name === "request" && permission === "record") return "The person starts the call. The agent receives the prompt. The model has not been asked yet.";
     if (name === "request") return "The person starts the call. The agent receives the question. The model has not been asked yet.";
     if (name === "token" && permission === "assertion") return "This token names the person and the group. Its audience is pay-gateway, the front door. MCP, Postgres, and Vault never see it.";
     if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "tools/list and tools/call need a new workload JWT beside the resource token. The actor inside that token has to be this same program.";
@@ -219,7 +230,16 @@
     if (name === "tools/list") return "The agent has no connector file. tools/list publishes the columns a filter may name. OpenFGA is not asked per tool on this call. The later tools/call is the check.";
     if (name === "model" && permission === "where") return "The model sees the question and the identifying columns. It returns a where list. It does not receive a token, and it does not send SQL.";
     if (name === "model" && permission === "explanation") return "payable and the headline are already set. The model writes the sentence under that flag. It still holds no token or password.";
+    if (name === "model" && permission === "fields") return "The model sees the sentence and the write columns. It returns JSON. It does not receive a token, and it does not write SQL.";
+    if (name === "approval" && permission === "pending") return "Vault is not called yet. The row is written only after the person approves these exact fields.";
+    if (name === "approval" && permission === "approved") return hop.decision === "deny" ? "The approval did not match this person, this program, these fields, or this token." : "The approval is bound to the person, the program, the tool, the field digest, and the token. The write token is single use.";
+    if (name === "approval" && permission === "denied") return "Deny writes nothing. Vault is not called.";
+    if (name === "approval" && permission === "replay") return "A write token writes once. A later presentation is refused, and the ledger is not opened again.";
+    if (name === "approval") return "The first call returns the fields. A person has to approve them. The model cannot approve.";
+    if (name === "vault" && permission === "INSERT") return "Vault mints a throwaway Postgres user that can insert this row. The gateway uses it, revokes the lease, and only then builds the JSON. The password is not in the answer.";
     if (name === "vault") return "Vault mints a throwaway Postgres user for this query. The gateway uses it, revokes the lease, and only then builds the JSON. The password is not in the answer.";
+    if (name === "ledger" && permission === "INSERT" && hop.decision === "deny") return "The insert was refused. The role is still revoked before the result. payable is not evaluated.";
+    if (name === "ledger" && permission === "INSERT") return "The session is stamped with the person's name. The connector INSERT is fixed. The caller cannot send SQL. payable is not evaluated.";
     if (name === "ledger" && hop.decision === "deny") return "Zero matching rows still drop the role. The rule's missing case is used after the credential is gone.";
     if (name === "ledger") return "The session is stamped with the person's name. The connector SELECT is fixed. The caller cannot filter on a decide column such as vendor status or remaining balance.";
     if (name === "rule") return "The published rule runs once per row, after revoke. The hit policy sets payable. The model does not set the flag.";
@@ -246,7 +266,7 @@
     label.textContent = "Sequence";
     var intro = document.createElement("p");
     intro.className = "seq-intro";
-    intro.textContent = "Each step is one hop on this call. Green allowed. Red refused. A payroll deny is the closed corpus, and a successful call continues.";
+    intro.textContent = "Each step is one hop on this call. Green allowed. Red refused. A payroll deny is the closed corpus, and a successful call continues. A pending write waits for the person.";
     var diagram = document.createElement("div");
     diagram.className = "seq";
     diagram.style.setProperty("--lanes", String(lanes.length));
@@ -794,6 +814,7 @@
   var recordPending = document.getElementById("record-pending");
   var pendingFacts = document.getElementById("pending-facts");
   var pendingNote = document.getElementById("pending-note");
+  var pendingHops = document.getElementById("pending-hops");
   var recordApprove = document.getElementById("record-approve");
   var recordDeny = document.getElementById("record-deny");
   var pendingApproval = "";
@@ -868,6 +889,8 @@
       noteBlock.appendChild(note);
       article.appendChild(noteBlock);
     }
+    var hops = renderHops(record.hops);
+    if (hops) article.appendChild(hops);
     article.appendChild(asked);
     if (record.recorded && (record.approval_id || record.replay_of || lastApproval)) {
       var replay = document.createElement("button");
@@ -886,11 +909,15 @@
     pendingApproval = record.approval_id || "";
     fillFacts(pendingFacts, record.facts || []);
     pendingNote.textContent = record.note || "The model filled the fields. A person has to approve them. The model cannot approve.";
+    pendingHops.replaceChildren();
+    var hops = renderHops(record.hops);
+    if (hops) pendingHops.appendChild(hops);
     recordPending.hidden = !pendingApproval;
   }
 
   function hidePending() {
     pendingApproval = "";
+    pendingHops.replaceChildren();
     recordPending.hidden = true;
   }
 

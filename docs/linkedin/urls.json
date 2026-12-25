@@ -9,5 +9,6 @@
   "owner": "",
   "approve": "",
   "hops": "",
-  "stops": ""
+  "stops": "",
+  "record-hops": ""
 }

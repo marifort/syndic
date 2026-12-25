@@ -174,7 +174,7 @@ This is the boundary the access team can show. Accounts payable can ask. Payroll
 
 Bob, in engineering, asks "Can we pay Northwind's packing-supplies invoice for 9800?" through the same AP agent. The program is still uid 1001. The person is not Alice.
 
-OpenFGA denies `user:bob` as asker on `tool:console`. Engineering has a membership tuple and no `allowed_group` tuple on any tool. The exchange returns HTTP 400. There is no tool token, no MCP call, and no model call.
+`tool:console` is the front-door check on `POST /oauth/token`. OpenFGA denies `user:bob` as asker there. Engineering has a membership tuple and no `allowed_group` tuple on any tool. The exchange returns HTTP 400. There is no tool token, no MCP call, and no model call.
 
 | Field | Value |
 |-------|--------|

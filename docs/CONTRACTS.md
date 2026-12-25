@@ -6,7 +6,7 @@ The gateway has two doors a deployment fits without changing the call. One names
 
 ## The person's token
 
-The agent obtains the person's token. The lab Ask page signs a lab HMAC token, or, when `ASK_OIDC_ISSUER` is set, it sends the person to the issuer and keeps the access token. The gateway does not run that login. The agent sends the person's token as `subject_token` on `POST /oauth/token`. The gateway reads that token in `read_subject_token`. The result is the person id and the groups, or a refusal. OpenFGA still decides the tool from that person and the program.
+The agent obtains the person's token. The lab Ask page signs a lab HMAC token, or, when `ASK_OIDC_ISSUER` is set, it sends the person to the issuer and keeps the access token. The gateway does not run that login. The agent sends the person's token as `subject_token` on `POST /oauth/token`. The gateway reads that token in `read_subject_token`. The result is the person id and the groups, or a refusal. OpenFGA then decides `tool:console` from that person and the program. The person has to be an `asker`, and the program has to be an `executor`. A later tool call is checked again on that tool's own name.
 
 The lab signs the token with `IDP_JWT_SECRET`. The token needs `sub`, a non-empty `groups` list, audience `pay-gateway` unless `IDP_AUDIENCE` is set, and `idtyp` `user`. `sub` is 1 to 64 characters from letters, digits, `.`, `_`, and `-`.
 

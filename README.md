@@ -94,7 +94,7 @@ Vault is published on host port **8211**. OpenFGA is on **8090**. This stack can
 
 Alice asks whether an invoice can be paid, or whether a goods receipt can be accepted. The screen shows the verdict, the ledger row, and the clause from the rule she selected. The model writes the explanation. The gateway holds the credential.
 
-Accounts payable is two rules. `rules/ap.pay.yaml` pays an invoice. `rules/ap.receive.yaml` accepts a goods receipt. The question names a vendor, an amount, a description, or a quantity. The model turns that into a filter. The connector file holds the `SELECT`. The gateway attaches the filter, reads each matching row, and the rule sets `payable` once per row. OpenFGA decides who may call a tool and who may read a corpus. A program may exchange a token only when it has an executor tuple on `tool:console`. SPIRE names the program. Vault mints the database role for that connector's one read, and the gateway revokes it before the result returns. The caller cannot send SQL.
+Accounts payable is two rules. `rules/ap.pay.yaml` pays an invoice. `rules/ap.receive.yaml` accepts a goods receipt. The question names a vendor, an amount, a description, or a quantity. The model turns that into a filter. The connector file holds the `SELECT`. The gateway attaches the filter, reads each matching row, and the rule sets `payable` once per row. OpenFGA decides who may call a tool and who may read a corpus. `tool:console` is the front door: the person has to be an asker there, and the program has to be an executor. A later tool is checked again on its own name. SPIRE names the program. Vault mints the database role for that connector's one read, and the gateway revokes it before the result returns. The caller cannot send SQL.
 
 The product, who it is for, and what ships in the image are in [Product](docs/PRODUCT.md). The questions it answers are in [Use cases](docs/USE_CASES.md). The lab call is drawn in [Plain English](docs/PLAIN_ENGLISH.md). Adding a new kind of row by hand is [Vehicle, step by step](docs/NEW_MODEL.md#vehicle-step-by-step). The script, and the same files on the services you already run, are [A new kind of row](docs/ARTICLES.md#entity). The lines from a live ask are in [Step by step](docs/STEP_BY_STEP.md). The commands are in [Demo](docs/DEMO.md). The operator check is in [Check](docs/CHECK.md). Which setting lives in the agent, which in the gateway, and who may change it is in [Who defines what](docs/OWNERSHIP.md).
 
@@ -144,7 +144,7 @@ Those three invoices, and the three receipts below, are what the first migration
 | 13 | 901 | 50 | 40 | Over the ordered amount |
 | 14 | none | 10 | 10 | No purchase order |
 
-There is no SQL console in Syndic. The database name is `payables`. Port 5432 is not published. A console Docker Desktop attaches to `syndic-postgres-1` is Docker's viewer of this database, not a Syndic process. To read the rows:
+There is no SQL console in Syndic. The database name is `payables`. Port 5432 is not published. A console Docker Desktop attaches to `syndic-postgres-1` is Docker's viewer of this database, not a Syndic process. `tool:console` in OpenFGA is the permission to enter the front door. To read the rows:
 
 ```bash
 docker compose exec -T postgres psql -U payables -d payables -c \

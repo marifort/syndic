@@ -1,0 +1,8 @@
+flowchart TD
+  pending["Alice records 4416.<br/>Nineteen hops.<br/>Vault is not drawn"]
+  wait["Hop 19.<br/>The write waits<br/>for the person"]
+  approve["Approve.<br/>Thirty hops.<br/>Vault inserts,<br/>then revokes"]
+  replay["Replay.<br/>Thirty-eight hops.<br/>The write token<br/>is refused"]
+  deny["Deny 4418.<br/>Twenty-seven hops.<br/>Nothing is written"]
+  pending --> wait --> approve --> replay
+  wait --> deny

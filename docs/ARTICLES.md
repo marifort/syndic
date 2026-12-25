@@ -1,8 +1,8 @@
 # Articles
 
-Eleven drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
+Twelve drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
 
-The main article is the map. A reader can share it with no setup. The ten that follow do not retell it. Each one opens on the piece the main article only names.
+The main article is the map. A reader can share it with no setup. The eleven that follow do not retell it. Each one opens on the piece the main article only names.
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
@@ -17,6 +17,7 @@ The main article is the map. A reader can share it with no setup. The ten that f
 | Eighth | [The agent proposes, a person approves: write approval, single-use tokens, and a two-agent chain](#approve) | Why a write waits for the person, why a write token writes once, and whose name is on a call two agents share |
 | Ninth | [One call on the Ask screen: thirty-nine hops from the question to the sentence](#hops) | How to read the lab sequence: eight lanes, green allowed, red refused, and the six stages of one payable invoice |
 | Tenth | [Where the sequence stops: Bob, the closed payroll memo, and the auditor's file](#stops) | The same screen on a refusal, a decline, and a planner chain, and why the auditor still opens the signed file |
+| Eleventh | [One write on the Record screen: thirty hops from the prompt to the inserted row](#record-hops) | How to read the Record sequence: the wait at hop 19, Approve, Deny, and Replay |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -186,6 +187,8 @@ The assertion has to carry `sub`, a non-empty `groups` list, audience `pay-gatew
 
 OpenFGA stores relationships, not invoices. There is no tuple that says "Alice may call `match_invoice`." Membership computes it. A person is a `member` of a group. That group is an `allowed_group` on the tool. The program has its own `executor` tuple on the same tool. Both have to be there. A corpus works the same way: `reader_group` for people, `reader_agent` for the program. The types are `user`, `agent`, `group`, `tool`, and `corpus`.
 
+`tool:console` is the front door. Before Syndic issues a token, OpenFGA asks four questions on that object: the person is a member of the group on the assertion, that group has `allowed_group`, the person is an `asker`, and the program has `executor`. A pass is the two-minute token. A later tool is checked again on its own name. The auditor may enter and then read the decision log. The planner may enter and still cannot call a ledger tool.
+
 `python -m gateway install` writes the reference relationships and exits if a check comes back wrong. Alice is in accounts payable. Bob is in engineering. The auditor is in access. Accounts payable may enter, search the rule, match an invoice, match a receipt, and record an invoice, and the accounts-payable agent may run each of those tools. A product catalog adds `tool:match_product` and `tool:record_product` the same way: the group is `allowed_group`, and the agent is `executor`. A read-only connector publishes only the match tool. Access may enter and may read the decision log. The agent may run that read too. Accounts payable and the agent may read the accounts-payable corpus.
 
 Nothing is written for the payroll corpus, for engineering on any tool, for a notes program, or for Alice on the decision log. Those checks are denied because the relationship was never written. Bob's group is engineering, so the exchange returns HTTP 400 and he receives no token. Vault and Postgres are not contacted. A program SPIRE names, and OpenFGA never granted, stops the same way. A refused exchange is written down too. When the person's token does not verify, the audit line has an empty subject, because a claim nobody verified is never logged as a person. When the workload token is not one SPIRE issued, the line names the person and leaves the actor empty. Alice can ask about an invoice. She cannot read the decision log. The auditor's group can.
@@ -268,7 +271,7 @@ flowchart TD
   front --> token --> clause --> schema --> where --> read --> flag --> line --> words
 ```
 
-The agent posts `POST /oauth/token` with audience `syndic`. OpenFGA is asked whether this person may enter and this program may run `tool:console`. When both hold, Syndic returns the two-minute token the first follow describes. The agent then calls `search_policy` with the question and the rule id. OpenFGA checks that tool, checks `corpus:ap`, and checks that `corpus:payroll` stays closed. Vault is not called. The clause comes back, or the decline.
+The agent posts `POST /oauth/token` with audience `syndic`. OpenFGA is asked whether this person may enter and this program may run `tool:console`. That object is the front-door permission. The person has to be an asker, and the program has to be an executor. When both hold, Syndic returns the two-minute token the first follow describes. The agent then calls `search_policy` with the question and the rule id. OpenFGA checks that tool, checks `corpus:ap`, and checks that `corpus:payroll` stays closed. Vault is not called. The clause comes back, or the decline.
 
 The caller may name one rule. A caller that omits `rule` consults every published rule. The ask screen in the lab always sends a rule id. The words `invoice`, `pay`, `vendor`, and `purchase` select the pay clause. The words `receipt`, `goods`, `received`, and `delivery` select the receipt clause. The words `compensation`, `payroll`, `salary`, and `staff` select the decline, and a decline word on a consulted rule wins over a clause. The decline text is: "No accounts-payable passage is close enough. This corpus does not include payroll." The payroll memo holds the canary `compensation figures`. Startup reads that memo once, to confirm the canary is there and that no rule text contains it. A question does not open the file. If a reader were ever granted on `corpus:payroll`, `search_policy` would refuse to run.
 
@@ -657,5 +660,74 @@ On the same laptop run, Bob's refusal was a line with `decision` block, `vault_l
 Here is what the sequence does not prove. The screen is the lab demo. A customer's agent takes those calls and does not have to draw hops. The lab person token is HMAC. The person menu is not a login. The scan of the agent container is a separate check, and a clean scan is not a proof of absence. The tokens are bearer tokens with a two-minute life. The gateway holds keys. A deployment should still ship the audit lines to a store that only appends. [Syndic in five minutes](./SECURITY_OVERVIEW.md#what-the-checks-do-not-show) is that list for a reviewer.
 
 For a reader who wants the short version: follow one call on the screen, change one thing and watch where it stops, then open the signed file. The hops teach the call. The file is the record.
+
+The Record screen draws the same kind of list on a write. That walk is [the next article](#record-hops).
+
+https://github.com/marifort/syndic
+
+<a id="record-hops"></a>
+
+Cover: [header-record-hops.jpg](./headers/header-record-hops.jpg)
+
+## One write on the Record screen: thirty hops from the prompt to the inserted row
+
+This follows [the stops article](#stops). That article reads where an Ask call stops. [The record article](#record) names the insert. [The agent proposes, a person approves](#approve) is why a write waits, why a write token writes once, and what Deny does. This article is the Record screen as the lab draws that write: one hop per check, green for allowed and red for refused.
+
+The lab page is http://127.0.0.1:8787 after `./scripts/bootstrap.sh`. Open the Record tab. The person menu reads `alice · accounts payable`. The sentence is "Record invoice 4416 for Northwind, 640 dollars, purchase order 900." On 25 Dec 2026 this laptop ran that sentence, then Approve, then Replay this write, then Deny on invoice 4418.
+
+![The Record screen after Alice's 4416 sentence. The headline is Approve these fields before the row is written. The credential line is Not minted. Waiting for approval.](./linkedin/figures/record-hops-pending.png)
+
+```mermaid
+flowchart TD
+  pending["Alice records 4416.<br/>Nineteen hops.<br/>Vault is not drawn"]
+  wait["Hop 19.<br/>The write waits<br/>for the person"]
+  approve["Approve.<br/>Thirty hops.<br/>Vault inserts,<br/>then revokes"]
+  replay["Replay.<br/>Thirty-eight hops.<br/>The write token<br/>is refused"]
+  deny["Deny 4418.<br/>Twenty-seven hops.<br/>Nothing is written"]
+  pending --> wait --> approve --> replay
+  wait --> deny
+```
+
+The picture is the four walks of that write. The pending card is the first stop. The headline is `Approve these fields before the row is written`. The mark is `write pending`. The facts are Northwind, 640, purchase order 900, invoice 4416, tool `record_invoice`, and the AP agent's workload id. The credential line is `Not minted. Waiting for approval.` Postgres had no row 4416 at this point. Approve write and Deny sit under the hop list.
+
+The pending sequence drew 19 hops. The lanes on that card were Person, Agent, SPIRE, Gateway, OpenFGA, and Model. Vault and Ledger were absent. Hop 1 is the prompt. Hop 2 is the model filling the write columns. Hops 3, 4, and 5 open the front door: the person token, the AP agent's workload JWT, and the gateway verifying that program token.
+
+![Hops 1 to 5 on the pending card. Hop 1 is the 4416 prompt. Hop 2 is the model filling the write columns. Six lanes run across the top.](./linkedin/figures/record-hops-open.png)
+
+The rest of the front door and the resource door follow, the same proofs as on Ask. Hops 16, 17, and 18 check `tool:record_invoice`. Hop 19 is `The write is waiting for the person`. The note under it says Vault is not called yet. The row is written only after the person approves these exact fields.
+
+![Hops 16 to 19 on the pending card. Hops 16, 17, and 18 check tool:record_invoice. Hop 19 is the wait. Vault is not on that sequence.](./linkedin/figures/record-hops-wait.png)
+
+Approve write continues the same list. The recorded card drew 30 hops. The lanes now include Vault and Ledger. Hop 20 is the person approving these fields. The resource door and OpenFGA run again on `record_invoice`.
+
+![Hops 19 to 21 on the recorded card. Hop 20 is the person approving these fields. The lanes now include Vault and Ledger.](./linkedin/figures/record-hops-approve.png)
+
+Hop 27 records the approval a second time, bound to the person, the program, the tool, the field digest, and the token. Hop 28 is the gateway fetching its own workload JWT for Vault. Hop 29 is Vault minting `ap-invoice-record`, then taking it back. Hop 30 is the INSERT. The headline is `Invoice 4416 recorded`. The credential line is `Vault role ap-invoice-record, revoked before this result`. The ledger line is `Row written. Credential revoked before the result returned.` `payable` is not on this card.
+
+![The Record screen after Approve. The headline is Invoice 4416 recorded. The Vault role was revoked before the result returned.](./linkedin/figures/record-hops-recorded.png)
+
+![Hops 27 to 30 on the recorded card. The person approved these fields. Vault minted a write login, then took it back. The gateway inserted the row.](./linkedin/figures/record-hops-vault.png)
+
+Replay this write is the next stop. The screen drew 38 hops. Hop 31 and hop 38 are red: the same write token was presented again. The headline is `The replayed write was refused`. The authorization line is `this write token was already used`. The ledger line is `Not written.` The count for invoice 4416 stayed 1.
+
+![Hop 31 on the replay sequence. The caption is red. The same write token was presented again.](./linkedin/figures/record-hops-replay-open.png)
+
+![Hop 38 at the end of the replay sequence. The caption is red. A write token writes once.](./linkedin/figures/record-hops-replay-hops.png)
+
+Deny is the other stop. "Record invoice 4418 for Northwind, 210 dollars, purchase order 900." came back pending, with 19 hops, the same wait as 4416. Deny then drew 27 hops. Hop 20 and hop 27 are red: the person denied this write. The note says Deny writes nothing. Vault is not called. Vault and Ledger stay off that sequence. The headline is `The person denied this write`. The ledger line is `Not written.` A `SELECT` for 4418 returned zero rows.
+
+![The Record screen after Deny on invoice 4418. The headline is The person denied this write. The ledger line is Not written.](./linkedin/figures/record-hops-deny.png)
+
+![Hop 20 on the Deny sequence. The caption is red. The person denied this write.](./linkedin/figures/record-hops-deny-open.png)
+
+![The end of the Deny sequence. Hop 27 is red. The note says Deny writes nothing. Vault is not called.](./linkedin/figures/record-hops-deny-hops.png)
+
+Those walks are how the Record screen is used for study. One sentence, then Approve or Deny, and the hop list shows where the write waited, where Vault appeared, and where a red hop stopped the insert. The product reasons for that wait stay in [the agent proposes, a person approves](#approve). The insert itself stays in [the record article](#record). The Ask sequence stays in [the hop article](#hops).
+
+The auditor still keeps the signed file. On the same laptop run, the pending call left a line with `decision` pending, `vault_login` false, and the reason `Waiting for the person to approve these fields.` The approved insert left a line with `decision` allow, `recorded` true, `vault_login` true, and invoice 4416. Replay left a line with `decision` block, `vault_login` false, and the reason `this write token was already used`. Deny left a line with `decision` block, `vault_login` false, and the reason `The person denied this write. Nothing was written.` Those lines are what a later review opens. The coloured sequence is how a person sees the same write while the lab is running.
+
+Here is what the sequence does not prove. The screen is the lab demo. A customer's agent takes those calls and does not have to draw hops. The lab person token is HMAC. The person menu is not a login. The approval is a second call from the same agent program. The gateway still cannot tell a person's click from the agent program sending that id on its own. [The agent proposes, a person approves](#approve) is that limit. [Syndic in five minutes](./SECURITY_OVERVIEW.md#what-the-checks-do-not-show) is the reviewer list.
+
+For a reader who wants the short version: record one invoice, read the wait at hop 19, Approve and watch Vault appear, then Deny or Replay and watch the write stop. The hops teach the write. The file is the record.
 
 https://github.com/marifort/syndic

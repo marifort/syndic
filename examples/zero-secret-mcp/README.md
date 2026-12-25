@@ -84,7 +84,7 @@ Read it from the top.
 
 1. The agent gets its workload token from SPIRE. SPIRE names the program from its Unix user id. Nothing is read from disk.
 2. The person's token is read once from standard input. It comes from the identity stand-in (see [Lab stand-ins](#lab-stand-ins)), not from a key the agent holds.
-3. The agent posts both to `POST /oauth/token`. This is an OAuth token exchange (RFC 8693). The gateway checks the workload token against SPIRE's published keys, checks the person's token, and asks OpenFGA two questions: may this person use the tool, and may this program act for people.
+3. The agent posts both to `POST /oauth/token`. This is an OAuth token exchange (RFC 8693). The gateway checks the workload token against SPIRE's published keys, checks the person's token, and asks OpenFGA about `tool:console`: may this person enter, and may this program run that exchange. A later tool is checked again on its own name.
 4. The agent lists the tools. The names, the filters, and the SQL belong to the gate. The agent only sees names and a schema.
 5. The agent calls `match_invoice` with a filter. It sends no SQL.
 6. The gateway logs into Vault with its own workload token, gets a database login for that one query, runs the fixed `SELECT` from `connectors/invoice.yaml`, and revokes the login before it answers. The `vault` line says so. The session is stamped with the person's name (`application_name`), so the database can say which person was behind the call, even though the login itself is a throwaway.
