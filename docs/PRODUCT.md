@@ -220,6 +220,8 @@ The pilot is one published rule, one connector, and one table. A second tool, a 
 
 ## How one question moves
 
+The agent posts the person's token and its own workload token to `POST /oauth/token`. That call is RFC 8693, OAuth 2.0 Token Exchange. The gateway checks both proofs and issues a two-minute token. The person stays `sub`. The program becomes `act`. The person's original token is not forwarded. [Plain English](./PLAIN_ENGLISH.md#rfc-8693-the-token-exchange) is that exchange in the call.
+
 ```mermaid
 sequenceDiagram
     participant Person

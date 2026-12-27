@@ -179,6 +179,10 @@ def exchange(
             str(delegated.get("actor") or ""),
         ))
     spiffe_id, svid = fetch_svid(GATEWAY_AUDIENCE)
+    hops.append(trace(
+        "spire", user, groups[0] if groups else "", "jwt-svid", spiffe_id, "allow",
+        f"AP agent fetched a workload JWT for audience {GATEWAY_AUDIENCE}", spiffe_id,
+    ))
     status, body = post_json(f"{GATEWAY}/oauth/token", {
         "grant_type": TOKEN_EXCHANGE,
         "subject_token": subject,
@@ -440,10 +444,6 @@ def ask(
         record = present_refusal(user, groups, question, "ap-agent", str(exc), hops, display)
         remember(record)
         return record
-    hops.append(trace(
-        "spire", user, role, "jwt-svid", spiffe_id, "allow",
-        f"AP agent fetched a workload JWT for audience {GATEWAY_AUDIENCE}", spiffe_id,
-    ))
     hops.extend(exchange_hops)
     if token is None:
         record = present_refusal(user, groups, question, spiffe_id, reason or "exchange refused", hops, display)

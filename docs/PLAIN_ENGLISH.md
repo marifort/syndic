@@ -70,12 +70,41 @@ The lab screen and the gateway both mount `./rules` and both read `RULES_DIR`. T
 | Connector | The `SELECT`, the identifying columns, the decision columns, the Vault role, and the field labels. The file is `connectors/<name>.yaml`. The caller does not send SQL |
 | MCP | `POST /mcp` speaks JSON-RPC. `initialize`, then `tools/list` or `tools/call`. The tools are `search_policy`, `match_invoice`, `match_receipt`, `record_invoice`, and `list_decisions`. There is no tool that sends a payment |
 | SPIFFE | The lab screen is uid 1001, so the JWT-SVID is `spiffe://syndic.example/workload/ap-agent`. The gateway is uid 1003. uid 1002 is the notes bot. uid 1004 is the planner agent. Root is not named. [Why the user id names the program](#why-the-user-id-names-the-program) |
-| On-behalf-of | `POST /oauth/token` takes the person's assertion and that SVID. The tool token has `sub` set to the person, `act` set to the agent, and `aud` `syndic`. MCP's `Authorization` header is that token. The SVID is `X-Workload-SVID` |
+| On-behalf-of | `POST /oauth/token` is an OAuth 2.0 Token Exchange, RFC 8693. It takes the person's assertion and that SVID, and it issues a new token. The tool token has `sub` set to the person, `act` set to the agent, and `aud` `syndic`. MCP's `Authorization` header is that token. The SVID is `X-Workload-SVID`. [RFC 8693 on this call](#rfc-8693-the-token-exchange) |
 | OpenFGA | `tool:console` is the front-door permission. The person has to be an `asker` there, and the program has to have an `executor` tuple. A pass mints the two-minute token. Each later tool checks those two relations again on its own name. There is no hardcoded list of SPIFFE IDs in the exchange. The notes bot has no executor tuple, so it stops at the door |
 | Vault | A match or a record logs in only as `spiffe://syndic.example/workload/pay-gateway`, audience `vault.syndic.example`. Vault mints the role named by the connector, or `ap-invoice-record` for an insert. The gateway sets `application_name` to the person, uses the role, revokes the lease, and then builds the tool result |
 | Ollama | `qwen2.5:7b` is called twice on a question that has a clause. The first call returns a `where` list and does not see a token. The second call writes the explanation after `payable` is set. The verdict on the screen is the rule's headline filled from that flag |
 
 `on_behalf_of` in the ledger result is `sub` from the tool token. `db_application_name` is Postgres reading back `application_name`. The result has no role name, lease id, or password. The browser never sees the token.
+
+## RFC 8693: the token exchange
+
+RFC 8693 is the OAuth 2.0 Token Exchange standard. It describes how a caller presents tokens it already holds and receives a new token for the next door.
+
+A login for a person answers "this is Alice." An agent call needs two facts at once: which person asked, and which program is calling now. The exchange takes those two proofs and issues a third token.
+
+| Field on `POST /oauth/token` | What it is on this call |
+|------------------------------|-------------------------|
+| `grant_type` | `urn:ietf:params:oauth:grant-type:token-exchange` |
+| `subject_token` | The person's token. Entra, Okta, or the lab HMAC stand-in |
+| `actor_token` | The program's token. A SPIFFE JWT-SVID, or a projected Kubernetes service-account token |
+| `audience` | The next door. Here that is `syndic` |
+
+The gateway checks both proofs and issues a two-minute token. Alice stays `sub`. The accounts-payable agent becomes `act`. That is delegation: the token names the person and the program. A token that named only Alice would hide the agent, and the audit line could not tell a clerk's click from the program.
+
+The person's original token stops at the exchange. MCP, Postgres, and Vault never see it. The new token is bound to audience `syndic`. A token minted for Vault is refused at that door. OpenFGA can then ask two questions: may Alice use this tool, and may this program act for people. The audit line keeps both names.
+
+A second program may exchange that token once more. Alice stays `sub`. The new actor is nested in `act`. The chain stops at two hops. The field list and the refusals are in [What the caller sends](#what-the-caller-sends-and-what-comes-back). The person's token contract is in [Contracts](./CONTRACTS.md).
+
+### When the front door and the resource door are used
+
+The front door is used first, to mint a token. The resource door is used after that, every time the agent talks to a tool. The gateway is one HTTP server. Those are still two doors, with two audiences.
+
+`POST /oauth/token` is the front door. On Alice's ask it runs once, at the start. The person token and a SPIRE JWT, both audience `pay-gateway`, go in. A two-minute token with audience `syndic` comes out. On a planner ask this door runs twice. This door never runs a tool, never calls Vault, and never reads Postgres.
+
+`POST /mcp` is the resource door. `initialize` checks neither token. `tools/list` and `tools/call` require the `syndic` token in `Authorization` and a fresh SPIRE JWT in `X-Workload-SVID`. On Alice's ask that is `search_policy`, then `tools/list`, then `match_invoice`. The MCP JWT still has audience `pay-gateway`. What is bound to this door is the Bearer token.
+
+Alice's person token may be shown only at the front door. The exchanged token may be shown only at the resource door. A Vault JWT is a third door: only the gateway fetches it, and only after a tool check has passed. The front door turns two proofs into a `syndic` token. The resource door spends that token on tools.
 
 ```mermaid
 flowchart LR

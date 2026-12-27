@@ -241,10 +241,6 @@ def record(prompt: str, name: str = "", user: str = "", groups: list[str] | None
     except Exception as exc:  # noqa: BLE001
         hops.append(trace("spire", person_id, role, "jwt-svid", "ap-agent", "error", str(exc)))
         return blank(connector, prompt, "No tool token", str(exc), note, arguments, hops, person_id)
-    hops.append(trace(
-        "spire", person_id, role, "jwt-svid", spiffe_id, "allow",
-        f"AP agent fetched a workload JWT for audience {GATEWAY_AUDIENCE}", spiffe_id,
-    ))
     hops.extend(exchange_hops)
     if token is None:
         return blank(

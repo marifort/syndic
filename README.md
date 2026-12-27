@@ -28,7 +28,7 @@ The person arrives as a token from the IdP. The agent exchanges that token and i
 ## Guarantees and limits
 
 - **No long-lived database login in the agent.** Vault mints a role for one call and the gateway revokes it before returning the result (`examples/zero-secret-mcp/run.sh`).
-- **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. OpenFGA must allow both.
+- **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. The gateway exchanges those two proofs (RFC 8693) for a two-minute token that names both. OpenFGA must allow both. [Plain English](docs/PLAIN_ENGLISH.md#rfc-8693-the-token-exchange) is that exchange.
 - **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values on identifying columns; the connector holds the `SELECT`.
 - **Signed, chained audit log.** Every allow and refusal appends a signed JSON line to `AUDIT_PATH` with the SHA-256 of the previous line (`GET /audit/jwks`).
 - **Write approval, single-use write tokens, and a two-agent chain.** Record waits for the person to approve the exact fields. A write token id is used once. Ask can run through the planner agent and then the AP agent. Nested `act` claims keep the person as `sub`.

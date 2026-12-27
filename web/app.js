@@ -132,24 +132,44 @@
     return "is-open";
   }
 
-  function hopEnds(hop) {
+  function hopHasPlanner(hops) {
+    return (hops || []).some(function (hop) {
+      var blob = [hop.hop, hop.actor, hop.object, hop.detail].join(" ");
+      return blob.indexOf("planner") >= 0;
+    });
+  }
+
+  function agentLane(hop, twoAgents) {
+    if (!twoAgents) return "Agent";
+    var actor = String(hop.actor || "");
+    var object = String(hop.object || "");
+    if (hop.hop === "planner" || actor.indexOf("planner-agent") >= 0) return "Planner";
+    if (actor.indexOf("ap-agent") >= 0 || object.indexOf("ap-agent") >= 0) return "AP";
+    if (hop.hop === "request" || (hop.hop === "token" && hop.permission === "assertion")) return "Planner";
+    return "AP";
+  }
+
+  function hopEnds(hop, twoAgents) {
     var name = hop.hop || "";
     var object = hop.object || "";
     var permission = hop.permission || "";
     var detail = hop.detail || "";
-    if (name === "request") return ["Person", "Agent"];
+    var agent = agentLane(hop, twoAgents);
+    if (name === "request") return ["Person", twoAgents ? "Planner" : "Agent"];
     if (name === "spire") {
       if (detail.indexOf("verified") >= 0 || object.indexOf("pay-gateway") >= 0) return ["Gateway", "SPIRE"];
-      return ["Agent", "SPIRE"];
+      return [agent, "SPIRE"];
     }
-    if (name === "token" && permission === "issue") return ["Gateway", "Agent"];
-    if (name === "token" || name === "initialize" || name === "tools/list" || name === "planner") return ["Agent", "Gateway"];
+    if (name === "token" && permission === "issue") return ["Gateway", agent];
+    if (name === "planner") return twoAgents ? ["Planner", "AP"] : ["Agent", "Gateway"];
+    if (name === "token" && permission === "assertion") return [twoAgents ? "Planner" : "Agent", "Gateway"];
+    if (name === "token" || name === "initialize" || name === "tools/list") return [agent, "Gateway"];
     if (name === "openfga" || name === "corpus") return ["Gateway", "OpenFGA"];
-    if (name === "approval") return ["Person", "Agent"];
-    if (name === "policy") return ["Gateway", "Agent"];
+    if (name === "approval") return ["Person", twoAgents ? "AP" : "Agent"];
+    if (name === "policy") return ["Gateway", agent];
     if (name === "vault") return ["Gateway", "Vault"];
     if (name === "ledger") return ["Gateway", "Ledger"];
-    if (name === "model") return ["Agent", "Model"];
+    if (name === "model") return [twoAgents ? "AP" : "Agent", "Model"];
     return ["Gateway", "Gateway"];
   }
 
@@ -163,12 +183,24 @@
     if (name === "request" && permission === "record") return "The person sent the prompt";
     if (name === "request") return "The person asked the question";
     if (name === "token" && permission === "assertion") return "The person arrived as a front-door token";
-    if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "The agent fetched a fresh workload token for MCP";
+    if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "The AP agent fetched a fresh workload token for MCP";
     if (name === "spire" && detail.indexOf("Gateway workload") >= 0) return "The gateway fetched its own workload token for Vault";
-    if (name === "spire" && detail.indexOf("verified") >= 0) return "The gateway verified the program token";
-    if (name === "spire") return "The agent fetched its workload token";
+    if (name === "spire" && detail.indexOf("verified") >= 0) {
+      if ((hop.actor || hop.object || "").indexOf("planner-agent") >= 0) return "The gateway verified the planner workload token";
+      if ((hop.actor || hop.object || "").indexOf("ap-agent") >= 0) return "The gateway verified the AP agent workload token";
+      return "The gateway verified the program token";
+    }
+    if (name === "spire") {
+      if ((hop.actor || hop.object || "").indexOf("planner-agent") >= 0) return "The planner fetched its workload token";
+      if ((hop.actor || hop.object || "").indexOf("ap-agent") >= 0) return "The AP agent fetched its workload token";
+      return "The agent fetched its workload token";
+    }
     if (name === "token" && permission === "exchange") return "The gateway accepted both proofs at the front door";
-    if (name === "token" && permission === "issue") return "The gateway issued the resource token";
+    if (name === "token" && permission === "issue") {
+      if ((hop.actor || "").indexOf("planner-agent") >= 0) return "The gateway issued the planner resource token";
+      if ((hop.actor || "").indexOf("ap-agent") >= 0) return "The gateway issued the AP agent resource token";
+      return "The gateway issued the resource token";
+    }
     if (name === "token" && permission === "delegate") return "The gateway nested the prior program on the token";
     if (name === "token" && permission === "on-behalf-of") return "The resource door checked both proofs again";
     if (name === "token") return "The gateway checked a token";
@@ -184,7 +216,7 @@
     if (name === "corpus") return "The payroll corpus stayed closed";
     if (name === "initialize") return "MCP initialize opened the resource door";
     if (name === "policy") return "search_policy returned the clause or the decline";
-    if (name === "tools/list") return "The agent read the filter schema";
+    if (name === "tools/list") return "The AP agent read the filter schema";
     if (name === "model" && permission === "where") return "The model named the filter";
     if (name === "model" && permission === "explanation") return "The model wrote the sentence";
     if (name === "model" && permission === "fields") return hop.decision === "deny" ? "The model did not fill the write columns" : "The model filled in the write columns";
@@ -213,7 +245,7 @@
     if (name === "spire" && detail.indexOf("fresh workload") >= 0) return "tools/list and tools/call need a new workload JWT beside the resource token. The actor inside that token has to be this same program.";
     if (name === "spire" && detail.indexOf("Gateway workload") >= 0) return "Only the gateway logs in to Vault. Audience is vault.syndic.example. The subject has to be the gateway SPIFFE ID.";
     if (name === "spire" && detail.indexOf("verified") >= 0) return "The program proof is a SPIFFE JWT, or a Kubernetes service-account token. Audience is pay-gateway. A token minted for Vault is refused here.";
-    if (name === "spire") return "SPIRE names the program from the Unix user. In the lab, uid 1001 is the AP agent. The workload JWT lasts two minutes.";
+    if (name === "spire") return "SPIRE names the program from the Unix user. In the lab, uid 1004 is the planner and uid 1001 is the AP agent. The workload JWT lasts two minutes.";
     if (name === "token" && permission === "exchange") return "POST /oauth/token is the front door. The person token and the program token both have audience pay-gateway. The requested audience for the new token is syndic.";
     if (name === "token" && permission === "issue") return "The person stays sub. The program becomes act. Audience is syndic, the resource door. The person's original token is left behind.";
     if (name === "token" && permission === "delegate") return "A second program may hop once. The person stays the subject. The prior actor is nested inside act. A third hop is refused.";
@@ -248,9 +280,12 @@
 
   function renderHops(hops) {
     if (!hops || !hops.length) return null;
-    var order = ["Person", "Agent", "SPIRE", "Gateway", "OpenFGA", "Vault", "Ledger", "Model"];
+    var twoAgents = hopHasPlanner(hops);
+    var order = twoAgents
+      ? ["Person", "Planner", "AP", "SPIRE", "Gateway", "OpenFGA", "Vault", "Ledger", "Model"]
+      : ["Person", "Agent", "SPIRE", "Gateway", "OpenFGA", "Vault", "Ledger", "Model"];
     var messages = hops.map(function (hop) {
-      var ends = hopEnds(hop);
+      var ends = hopEnds(hop, twoAgents);
       return { hop: hop, from: ends[0], to: ends[1] };
     });
     var present = {};
