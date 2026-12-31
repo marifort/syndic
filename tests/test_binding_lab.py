@@ -1,4 +1,4 @@
-"""Unit tests for optional DPoP and step-up bindings used by examples/."""
+"""Unit tests for DPoP and step-up bindings."""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
 from gateway.dpop import jwk_thumbprint, verify_dpop_proof
+from gateway.dpop_client import proof
 from gateway.stepup import mint_step_up, verify_step_up
 
 
@@ -40,6 +41,20 @@ class BindingExampleTests(unittest.TestCase):
         other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         other_jwk = json.loads(RSAAlgorithm.to_jwk(other.public_key()))
         self.assertNotEqual(jwk_thumbprint(other_jwk), thumb)
+
+    def test_client_proof_matches_gateway(self) -> None:
+        import os
+
+        os.environ["GATEWAY_HTTP_URL"] = "http://gateway:9090"
+        token = "bound-access-token"
+        exchange = proof("POST", "/oauth/token")
+        seen, err = verify_dpop_proof(exchange, "POST", "http://gateway:9090/oauth/token")
+        self.assertIsNone(err)
+        self.assertIsNotNone(seen)
+        mcp = proof("POST", "/mcp", token)
+        mcp_seen, mcp_err = verify_dpop_proof(mcp, "POST", "http://gateway:9090/mcp", token)
+        self.assertIsNone(mcp_err)
+        self.assertIsNotNone(mcp_seen)
 
     def test_step_up_binds_approval(self) -> None:
         import os

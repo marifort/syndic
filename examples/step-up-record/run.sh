@@ -47,6 +47,7 @@ docker compose exec -T web python3 - <<'PY'
 import json, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 import jwt
+from gateway.dpop_client import exchange_headers, mcp_headers
 
 def secret():
     import os
@@ -66,7 +67,7 @@ def _svid():
             return items[0].get("svid") or items[0].get("token")
     raise SystemExit("no svid")
 actor = _svid()
-req = urllib.request.Request(f"{G}/oauth/token", data=json.dumps({"grant_type": "urn:ietf:params:oauth:grant-type:token-exchange", "subject_token": sub, "subject_token_type": "urn:ietf:params:oauth:token-type:access_token", "actor_token": actor, "audience": "syndic"}).encode(), headers={"Content-Type": "application/json"})
+req = urllib.request.Request(f"{G}/oauth/token", data=json.dumps({"grant_type": "urn:ietf:params:oauth:grant-type:token-exchange", "subject_token": sub, "subject_token_type": "urn:ietf:params:oauth:token-type:access_token", "actor_token": actor, "audience": "syndic"}).encode(), headers={"Content-Type": "application/json", **exchange_headers()})
 with urllib.request.urlopen(req) as resp:
     token = json.loads(resp.read())["access_token"]
 args = {"invoice_id": 4900 + int(time.time()) % 50, "vendor": "northwind", "amount": 640, "po_id": 900}
@@ -81,7 +82,7 @@ def parse(doc):
         return {"text": text}, None
 
 def mcp(arguments):
-    req = urllib.request.Request(f"{G}/mcp", data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_invoice", "arguments": arguments}}).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Workload-SVID": actor})
+    req = urllib.request.Request(f"{G}/mcp", data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_invoice", "arguments": arguments}}).encode(), headers={"Content-Type": "application/json", **mcp_headers(token, actor)})
     try:
         with urllib.request.urlopen(req) as resp:
             return resp.status, json.loads(resp.read().decode())

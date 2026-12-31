@@ -31,7 +31,7 @@ Admin UI for Vault, optional: http://localhost:8211 token `root`. Dev only.
 
 ## Ask
 
-Open http://127.0.0.1:8787. Before the first tool runs, the screen exchanges two proofs at `POST /oauth/token`: Alice's assertion and the AP agent's SPIFFE JWT. That call is RFC 8693. The token that comes back lasts two minutes. Its `sub` is Alice. Its `act` is `spiffe://syndic.example/workload/ap-agent`. Its audience is `syndic`. The later MCP calls carry that token, plus a fresh workload JWT. [Plain English](./PLAIN_ENGLISH.md#rfc-8693-the-token-exchange) is the same exchange. [Step by step](./STEP_BY_STEP.md#pay-invoice-4411) is the line the gateway prints.
+Open http://127.0.0.1:8787. Before the first tool runs, the screen exchanges two proofs at `POST /oauth/token`: Alice's assertion and the AP agent's SPIFFE JWT. That call is RFC 8693. The token that comes back lasts two minutes. Its `sub` is Alice. Its `act` is `spiffe://syndic.example/workload/ap-agent`. Its audience is `syndic`. The later MCP calls carry that token as `Authorization: DPoP`, a fresh DPoP proof, and a fresh workload JWT. [Plain English](./PLAIN_ENGLISH.md#rfc-8693-the-token-exchange) is the same exchange. [Step by step](./STEP_BY_STEP.md#pay-invoice-4411) is the line the gateway prints.
 
 The person menu reads `alice · accounts payable`. Alice sees Ask and Record. Bob sees Ask. The controller sees Policy, with Rules and Connectors. The directory editor sees Policy, with Users, Tuples, and Model. The auditor sees Decisions, Policy, and Product. The menu is the lab's way of choosing who is at the screen. It is not a password. The controller and the directory editor have no row in `policy/users.yaml`. Decisions exchanges as `auditor`. On Ask, the first control is Rule. It lists `ap.pay` and `ap.receive`, loaded from the published rules. User lists the people in `policy/users.yaml`. Role lists the groups in that file. Choosing Alice or Bob sets User and Role to that person: Alice selects accounts payable, Bob selects engineering. Those two menus stay on Alice's Ask, so a person published later can be chosen there after Alice is selected. Bob's own screen keeps the caller as Bob. Changing the rule replaces the buttons and the question placeholder. Type a question and press Ask, or press one of the buttons. Both post the selected person, role, and rule. The status line reads "Reading the ledger." until the JSON returns. Each answer is a row in the list under the buttons, newest first. The latest row is selected, and its sheet is under the list. Clicking another row shows that question's sheet. An ask tab that is already open keeps its menus until the page is loaded again.
 
@@ -200,13 +200,13 @@ The example does not change the lab. It adds `examples/zero-secret-mcp/compose.y
 
 ## DPoP binding example
 
-Default bootstrap leaves this off. The Ask screen does not send a DPoP proof. After bootstrap:
+Default bootstrap turns this on. `conf/demo/gateway.env` sets `BIND_DPOP=1`. Ask and Record send a DPoP proof. After bootstrap:
 
 ```bash
 ./examples/dpop-mcp/run.sh
 ```
 
-The script turns on `BIND_DPOP=1` for the gateway, mounts the client into the web container, and runs three calls. **Expect:** `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. The script then restores `conf/demo/gateway.env` and restarts the gateway. The Ask screen is a bearer call again. The long account is [Plain English](./PLAIN_ENGLISH.md#optional-binding-dpop-on-a-read-and-a-step-up-stamp-on-a-write). This example is not part of `./scripts/review/all.sh`.
+The script mounts the client into the web container and runs three calls. **Expect:** `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. A copied token without the key does not open `POST /mcp`. Binding stays on after `PASS`. The long account is [Plain English](./PLAIN_ENGLISH.md#optional-binding-dpop-on-a-read-and-a-step-up-stamp-on-a-write). `./scripts/review/all.sh` runs this example after the lab Ask.
 
 ## Step-up on a write
 
@@ -261,6 +261,7 @@ From the project directory, `python -m gateway check` runs the same command in t
 |--------|-------------------------------------|
 | `scripts/review/01-start.sh` | The lab is up, or it runs `./scripts/bootstrap.sh` when the gateway is not |
 | `scripts/review/02-lab.sh` | `jwks ok: syndic-obo RS256`, then `alice ok: Pay invoice 4411` |
+| `examples/dpop-mcp/run.sh` | `RESULT allow Pay invoice 4411 DPoP bound`, then the two DPoP refusals, then `PASS` |
 | `scripts/review/03-check.sh` | The seven `minted … stamped alice, absent from pg_roles` lines, the `ap.pay` warning, and `check ok` |
 | `scripts/review/04-fail-closed.sh` | `refuse: Vault is unavailable. The call is refused. The refusal is written to the audit line.` and the same sentence for OpenFGA. Each ends `check failed`. The temporary configs are deleted |
 | `scripts/review/05-issuer.sh` | `issuer exchange ok`, `hmac refused ok`, `alg none refused ok`, then the lab HMAC path is put back and Alice's question passes again. The issuer is a key served inside the gateway container. It is not Okta and it is not Entra |

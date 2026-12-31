@@ -194,7 +194,7 @@ def _tool_hops(
     if status == 200:
         hops.append(trace(
             "token", user, role, "on-behalf-of", "mcp", "allow",
-            f"{tool} on the resource door POST /mcp. Bearer token audience syndic. Workload JWT matched act.",
+            f"{tool} on the resource door POST /mcp. DPoP token audience syndic. Workload JWT matched act.",
             spiffe_id,
         ))
     hops.extend(tool_hops)

@@ -11,6 +11,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib import error, request
 
+from gateway.dpop_client import exchange_headers
 from gateway.spiffe import fetch_svid
 from gateway.tokens import TOKEN_EXCHANGE
 
@@ -20,9 +21,12 @@ RESOURCE_AUDIENCE = os.environ.get("RESOURCE_AUDIENCE", "syndic")
 PORT = int(os.environ.get("PLANNER_PORT", "8786"))
 
 
-def post_json(url: str, payload: dict) -> tuple[int, dict]:
+def post_json(url: str, payload: dict, headers: dict | None = None) -> tuple[int, dict]:
     body = json.dumps(payload).encode()
-    req = request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    merged = {"Content-Type": "application/json"}
+    if headers:
+        merged.update(headers)
+    req = request.Request(url, data=body, headers=merged)
     try:
         with request.urlopen(req, timeout=15) as resp:
             return resp.status, json.loads(resp.read().decode() or "{}")
@@ -44,7 +48,7 @@ def delegate(subject_token: str) -> tuple[int, dict]:
         "actor_token": svid,
         "actor_token_type": "urn:ietf:params:oauth:token-type:jwt",
         "audience": RESOURCE_AUDIENCE,
-    })
+    }, exchange_headers())
     body = dict(body)
     body["actor"] = spiffe_id
     return status, body

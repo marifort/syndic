@@ -29,6 +29,8 @@ import sys
 import time
 from urllib import error, request
 
+from gateway.dpop_client import exchange_headers, mcp_headers
+
 GATEWAY = os.environ.get("GATEWAY_URL", "http://gateway:9090").rstrip("/")
 SOCKET = os.environ.get("SPIRE_SOCKET", "/opt/spire/sockets/agent/api.sock")
 GATEWAY_AUDIENCE = os.environ.get("GATEWAY_AUDIENCE", "pay-gateway")
@@ -115,7 +117,7 @@ def exchange(person_token: str, workload_token: str | None = None) -> tuple[str 
         "actor_token": svid,
         "actor_token_type": "urn:ietf:params:oauth:token-type:jwt",
         "audience": RESOURCE_AUDIENCE,
-    })
+    }, exchange_headers())
     hops = body.get("hops") if isinstance(body.get("hops"), list) else []
     if status != 200:
         return None, spiffe_id, str(body.get("error_description") or body.get("error") or f"http {status}"), hops
@@ -127,7 +129,7 @@ def mcp(method: str, token: str, params: dict | None = None) -> tuple[int, dict]
     body: dict = {"jsonrpc": "2.0", "id": 1, "method": method}
     if params is not None:
         body["params"] = params
-    return post_json(f"{GATEWAY}/mcp", body, {"Authorization": f"Bearer {token}", "X-Workload-SVID": svid})
+    return post_json(f"{GATEWAY}/mcp", body, mcp_headers(token, svid))
 
 
 def tool_result(doc: dict) -> tuple[dict | None, str | None, list]:

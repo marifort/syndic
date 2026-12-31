@@ -12,6 +12,8 @@ import urllib.request
 
 import jwt
 
+from gateway.dpop_client import exchange_headers, mcp_headers
+
 GATEWAY = os.environ.get("GATEWAY_URL", "http://gateway:9090").rstrip("/")
 STEP_UP = os.environ.get("STEP_UP_URL", "http://mock-stepup:8791/step-up").rstrip("/")
 SOCKET = os.environ.get("SPIRE_SOCKET", "/opt/spire/sockets/agent/api.sock")
@@ -71,7 +73,7 @@ def mcp(token: str, actor: str, arguments: dict) -> tuple[dict | None, str]:
     status, doc = post(
         f"{GATEWAY}/mcp",
         {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_invoice", "arguments": arguments}},
-        {"Authorization": f"Bearer {token}", "X-Workload-SVID": actor},
+        mcp_headers(token, actor),
     )
     if status != 200:
         return None, str(doc)
@@ -122,6 +124,7 @@ def main() -> None:
             "actor_token": actor,
             "audience": "syndic",
         },
+        exchange_headers(),
     )
     if status != 200:
         finish(2, f"error exchange {exchanged}")

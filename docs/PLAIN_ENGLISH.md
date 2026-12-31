@@ -102,7 +102,7 @@ The front door is used first, to mint a token. The resource door is used after t
 
 `POST /oauth/token` is the front door. On Alice's ask it runs once, at the start. The person token and a SPIRE JWT, both audience `pay-gateway`, go in. A two-minute token with audience `syndic` comes out. On a planner ask this door runs twice. This door never runs a tool, never calls Vault, and never reads Postgres.
 
-`POST /mcp` is the resource door. `initialize` checks neither token. `tools/list` and `tools/call` require the `syndic` token in `Authorization` and a fresh SPIRE JWT in `X-Workload-SVID`. On Alice's ask that is `search_policy`, then `tools/list`, then `match_invoice`. The MCP JWT still has audience `pay-gateway`. What is bound to this door is the Bearer token.
+`POST /mcp` is the resource door. `initialize` checks neither token. `tools/list` and `tools/call` require the `syndic` token in `Authorization` and a fresh SPIRE JWT in `X-Workload-SVID`. On Alice's ask that is `search_policy`, then `tools/list`, then `match_invoice`. The MCP JWT still has audience `pay-gateway`. What is bound to this door is the DPoP token and a proof from the key named in `cnf.jkt`.
 
 Alice's person token may be shown only at the front door. The exchanged token may be shown only at the resource door. A Vault JWT is a third door: only the gateway fetches it, and only after a tool check has passed. The front door turns two proofs into a `syndic` token. The resource door spends that token on tools.
 
@@ -686,7 +686,7 @@ The image is `syndic`. The default command is `python -m gateway`, listening on 
 | `actor_token` | A SPIFFE JWT-SVID for audience `pay-gateway`. When `WORKLOAD_ISSUER` is set, a projected Kubernetes service-account token for that same audience is also accepted. HMAC and `alg: none` are refused on both |
 | `audience` | `syndic` |
 
-Success is HTTP 200. The body has `access_token`, `token_type` Bearer, `expires_in` 120, and `issued_token_type` for an access token. The token's subject is the person. `act.sub` is the agent's SPIFFE ID. The audience is `syndic`. The lifetime is two minutes. `hops` is the check list.
+Success is HTTP 200. The body has `access_token`, `token_type` DPoP, `expires_in` 120, and `issued_token_type` for an access token. The token's subject is the person. `act.sub` is the agent's SPIFFE ID. The audience is `syndic`. The lifetime is two minutes. `cnf.jkt` is the thumbprint of the caller's DPoP key. `hops` is the check list, including the `dpop` hop.
 
 Refusal is HTTP 400, `invalid_grant`, with `error_description`. An assertion with no group, a missing actor, a wrong audience, a subject that is not a person id, an app-only token, or a token that was already exchanged stops here. A second program may present that exchanged token as `subject_token`. The new token keeps the person as `sub` and nests the prior actor. A third hop returns `delegation depth exceeded`. The same actor returns `actor is already in the delegation chain`. OpenFGA stopping the person or the program also stops here, and that refusal is written to the audit file. Bob's line is that write. Every exchanged token has a `jti`.
 
@@ -694,7 +694,8 @@ Refusal is HTTP 400, `invalid_grant`, with `error_description`. An assertion wit
 
 | Header | What it is |
 |--------|------------|
-| `Authorization` | `Bearer` and the exchanged token. Audience `syndic` |
+| `Authorization` | `DPoP` and the exchanged token. Audience `syndic` |
+| `DPoP` | A fresh proof for `POST /mcp`. It carries `ath`, the hash of that token, and it is signed by the key named in `cnf.jkt` |
 | `X-Workload-SVID` | A fresh SPIFFE JWT, audience `pay-gateway`, or, when `WORKLOAD_ISSUER` is set, a projected service-account token for that audience. Its subject has to equal `act.sub` |
 
 A missing header or a token that is not on-behalf-of is HTTP 403.
@@ -817,9 +818,9 @@ An authorization-model change staged for the next install is not the model the r
 
 ## Optional binding: DPoP on a read, and a step-up stamp on a write
 
-The default lab leaves both of these off. `./scripts/bootstrap.sh` and `./scripts/review/all.sh` do not turn them on. Ask and Record keep the path this page already described: a two-minute bearer token, a fresh workload JWT, and Approve as a second call from the same agent. The hop list under a question or a write does not grow a new step. The two proofs are separate scripts on the same stack. Each script turns its flag on, runs the checks, then puts `conf/demo/gateway.env` back and restarts the gateway on the default path.
+The default lab turns DPoP on. `conf/demo/gateway.env` sets `BIND_DPOP=1` and `GATEWAY_HTTP_URL=http://gateway:9090`. Ask, Record, the planner hop, and `./scripts/review/all.sh` send a DPoP proof. The hop list under a question grows a `dpop` step at exchange. Step-up on a write stays off. That proof is a separate script. It turns `BIND_STEP_UP` on, runs the checks, then puts `conf/demo/gateway.env` back and restarts the gateway.
 
-The commands are in [Demo](./DEMO.md#dpop-binding-example) and [Demo](./DEMO.md#step-up-on-a-write). The short READMEs are [DPoP binding](../examples/dpop-mcp/README.md) and [step-up on write](../examples/step-up-record/README.md).
+The commands are in [Demo: DPoP binding](./DEMO.md#dpop-binding-example) and [Demo: step-up on a write](./DEMO.md#step-up-on-a-write). The short READMEs are [DPoP binding](../examples/dpop-mcp/README.md) and [step-up on write](../examples/step-up-record/README.md).
 
 ### Why a bearer token is not enough
 
@@ -829,13 +830,13 @@ DPoP is Demonstrating Proof-of-Possession, RFC 9449. It binds that exchanged tok
 
 ### What the DPoP example does
 
-Start the lab, then run `./examples/dpop-mcp/run.sh`. The script writes `BIND_DPOP=1` and `GATEWAY_HTTP_URL=http://gateway:9090` into `conf/demo/gateway.env`, mounts `examples/dpop-mcp` into the web container, and restarts the gateway and the web process. The web container runs the client with the AP agent's SPIFFE JWT. The Ask screen is not the caller.
+Start the lab, then run `./examples/dpop-mcp/run.sh`. Binding is already on. The script mounts `examples/dpop-mcp` into the web container and runs the bound client with the AP agent's SPIFFE JWT. Ask uses the same binding: the lab page sends a DPoP proof on exchange and on each tool call.
 
 The client makes an RSA key. At `POST /oauth/token` it sends a DPoP proof for that method and that URL. The gateway writes the key thumbprint into `cnf.jkt` and returns token type `DPoP`. The later `match_invoice` call sends `Authorization: DPoP`, a new proof whose `ath` is the hash of that token, and the usual `X-Workload-SVID`. The gateway checks the method, the URL, the hash, the unused proof id, and that the proof key is the same key named in the token. Alice's Northwind 9800 question still returns `Pay invoice 4411`.
 
 The same script then tries two refusals. An exchange with no DPoP proof is refused. A bound token presented with a proof from a different key is refused, because the thumbprint does not match `cnf.jkt`. The workload JWT is still required.
 
-A pass prints `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. That terminal output is the pass or fail of the script. The lasting record is the audit file, described below. The Ask screen will not show it. After `PASS`, the script restores the previous `gateway.env` and restarts the gateway. The next Ask is a bearer call again.
+A pass prints `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. That terminal output is the pass or fail of the script. The lasting record is the audit file, described below. Ask still shows the bound call: the hop list includes `dpop` at exchange. After `PASS`, binding stays on. The next Ask is a DPoP call again.
 
 This example does not prove that Entra or Okta issued a DPoP-bound token. If malware sits inside the agent process, it can still use the private key that process holds. Binding shrinks the replay of a stolen token string. Workload identity stays. A write still waits for Approve.
 
@@ -867,7 +868,7 @@ While the step-up script is running, `docker compose ps` lists `syndic-mock-step
 
 The scripts print `RESULT` and `PASS`. Those lines leave with the terminal scrollback. The lasting record is the gateway audit file, `.state/audit.jsonl` on the laptop, which is `/opt/app/state/audit.jsonl` inside the gateway. Every allowed tool call and every refusal appends one signed JSON line. `./scripts/bootstrap.sh` deletes `.state/`, so a new bootstrap starts a new file and the line numbers start again.
 
-The Ask sheet, the Record card, and the Decisions tab do not list these labs. The example clients call the gateway from inside the web container. They do not go through the page. Decisions shows `.state/decisions.jsonl`, the screen's own copy of each Ask question. The DPoP and step-up clients never write that file. `list_decisions` can read the gateway audit, and the Decisions tab still draws the screen file.
+Ask shows the `dpop` hop on a bound question. The example clients still call the gateway from inside the web container. They do not go through the page. Decisions shows `.state/decisions.jsonl`, the screen's own copy of each Ask question. The DPoP and step-up clients never write that file. `list_decisions` can read the gateway audit, and the Decisions tab still draws the screen file.
 
 While the lab is up, `docker compose logs gateway` also prints the refusals: `exchange refused: DPoP proof is required`, `block: DPoP proof key does not match the token`, `block: step-up token is required`, and the matching person and approval refusals. After `./scripts/down.sh` those container logs are gone. The audit file stays on disk until the next bootstrap.
 

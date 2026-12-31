@@ -1,6 +1,7 @@
-"""DPoP proof verification for the lab binding example (RFC 9449).
+"""DPoP proof verification (RFC 9449).
 
-Used only when BIND_DPOP is set on the gateway. Default bootstrap leaves it off.
+The lab and the real config set BIND_DPOP. The gateway then requires a proof
+at token exchange and again on POST /mcp.
 """
 from __future__ import annotations
 

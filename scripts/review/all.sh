@@ -4,9 +4,11 @@
 # REVIEW_SKIP_CI=1 skips the unit tests and the image build.
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "${DIR}/../.." && pwd)"
 
 "${DIR}/01-start.sh"
 "${DIR}/02-lab.sh"
+"${ROOT}/examples/dpop-mcp/run.sh"
 "${DIR}/03-check.sh"
 "${DIR}/04-fail-closed.sh"
 "${DIR}/05-issuer.sh"

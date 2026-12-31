@@ -12,6 +12,8 @@ from pathlib import Path
 
 import jwt
 
+from gateway.dpop_client import exchange_headers, mcp_headers
+
 ROOT = Path(os.environ.get("SYNDIC_ROOT", "/opt/app"))
 GATEWAY = os.environ.get("GATEWAY_URL", "http://gateway:9090").rstrip("/")
 STEP_UP = os.environ.get("STEP_UP_URL", "http://mock-stepup:8791/step-up").rstrip("/")
@@ -72,7 +74,7 @@ def exchange(subject: str, actor: str) -> str:
             "actor_token": actor,
             "audience": RESOURCE_AUDIENCE,
         },
-        {},
+        exchange_headers(),
     )
     if status != 200:
         finish(3, f"refused exchange {body}")
@@ -97,7 +99,7 @@ def mcp_call(token: str, actor: str, arguments: dict) -> dict:
     status, doc = post(
         f"{GATEWAY}/mcp",
         {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_invoice", "arguments": arguments}},
-        {"Authorization": f"Bearer {token}", "X-Workload-SVID": actor},
+        mcp_headers(token, actor),
     )
     if status != 200:
         finish(3, f"refused mcp {doc}")

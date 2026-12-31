@@ -25,6 +25,7 @@ from gateway.ask_login import (
 )
 from gateway.authz_data import load_users
 from gateway.connectors import ConnectorError, reload_connectors
+from gateway.dpop_client import exchange_headers, mcp_headers
 from gateway.rules import load_rules, swap_rules
 from gateway.spiffe import fetch_svid
 from gateway.tokens import TOKEN_EXCHANGE, mint_user_assertion
@@ -107,7 +108,7 @@ def mcp(method: str, token: str, svid: str, params: dict | None = None, msg_id: 
     body: dict = {"jsonrpc": "2.0", "id": msg_id, "method": method}
     if params is not None:
         body["params"] = params
-    return post_json(f"{GATEWAY}/mcp", body, {"Authorization": f"Bearer {token}", "X-Workload-SVID": svid})
+    return post_json(f"{GATEWAY}/mcp", body, mcp_headers(token, svid))
 
 
 def tool_payload(doc: dict) -> tuple[dict | None, str | None, list]:
@@ -190,7 +191,7 @@ def exchange(
         "actor_token": svid,
         "actor_token_type": "urn:ietf:params:oauth:token-type:jwt",
         "audience": RESOURCE_AUDIENCE,
-    })
+    }, exchange_headers())
     hops.extend(body.get("hops") if isinstance(body.get("hops"), list) else [])
     if status != 200:
         reason = str(body.get("error_description") or body.get("error") or f"exchange http {status}")
@@ -386,7 +387,7 @@ def _call_match(
     if _status == 200:
         hops.append(trace(
             "token", user, role, "on-behalf-of", "mcp", "allow",
-            f"{tool} on the resource door POST /mcp. Bearer token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+            f"{tool} on the resource door POST /mcp. DPoP token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
             spiffe_id,
         ))
     hops.extend(match_hops)
@@ -462,7 +463,7 @@ def ask(
     if not policy_err and policy is not None:
         hops.append(trace(
             "token", user, role, "on-behalf-of", "mcp", "allow",
-            f"search_policy on the resource door POST /mcp. Bearer token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+            f"search_policy on the resource door POST /mcp. DPoP token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
             spiffe_id,
         ))
     hops.extend(policy_hops)
@@ -481,7 +482,7 @@ def ask(
         if _listed == 200:
             hops.append(trace(
                 "token", user, role, "on-behalf-of", "mcp", "allow",
-                f"tools/list on the resource door POST /mcp. Bearer token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+                f"tools/list on the resource door POST /mcp. DPoP token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
                 spiffe_id,
             ))
         columns = filter_columns(listing, str(passages[0]["tool"]))
