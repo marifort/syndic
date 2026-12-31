@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
 from gateway.dpop import jwk_thumbprint, verify_dpop_proof
-from gateway.dpop_client import proof
+from gateway.dpop_client import exchange_headers, mcp_headers, proof
 from gateway.stepup import mint_step_up, verify_step_up
 
 
@@ -55,6 +55,27 @@ class BindingExampleTests(unittest.TestCase):
         mcp_seen, mcp_err = verify_dpop_proof(mcp, "POST", "http://gateway:9090/mcp", token)
         self.assertIsNone(mcp_err)
         self.assertIsNotNone(mcp_seen)
+
+    def test_client_headers_follow_bind_dpop(self) -> None:
+        import os
+
+        previous = os.environ.get("BIND_DPOP")
+        try:
+            os.environ["BIND_DPOP"] = "1"
+            self.assertIn("DPoP", exchange_headers())
+            bound = mcp_headers("tok", "svid")
+            self.assertTrue(bound["Authorization"].startswith("DPoP "))
+            self.assertIn("DPoP", bound)
+            os.environ["BIND_DPOP"] = "0"
+            self.assertEqual(exchange_headers(), {})
+            plain = mcp_headers("tok", "svid")
+            self.assertEqual(plain["Authorization"], "Bearer tok")
+            self.assertNotIn("DPoP", plain)
+        finally:
+            if previous is None:
+                os.environ.pop("BIND_DPOP", None)
+            else:
+                os.environ["BIND_DPOP"] = previous
 
     def test_step_up_binds_approval(self) -> None:
         import os

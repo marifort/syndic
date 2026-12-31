@@ -1,7 +1,8 @@
 """DPoP proof verification (RFC 9449).
 
-The lab and the real config set BIND_DPOP. The gateway then requires a proof
-at token exchange and again on POST /mcp.
+BIND_DPOP selects the bound version. When it is on, the gateway requires a
+proof at token exchange and again on POST /mcp. When it is off, the exchanged
+token is a bearer token.
 """
 from __future__ import annotations
 

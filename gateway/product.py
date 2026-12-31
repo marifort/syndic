@@ -40,6 +40,8 @@ PARAMETERS = [
     ("RESOURCE_AUDIENCE", "Audience of the exchanged token. The tools require this.", True, "syndic"),
     ("VAULT_AUDIENCE", "Audience of the gateway's own workload JWT at Vault.", True, "vault.syndic.example"),
     ("GATEWAY_SPIFFE_ID", "The only SPIFFE ID Vault accepts.", True, "spiffe://syndic.example/workload/pay-gateway"),
+    ("BIND_DPOP", "Bind the exchanged token to the caller's DPoP key. Off, the token is a bearer token.", False, ""),
+    ("GATEWAY_HTTP_URL", "Public URL callers use in the DPoP htu claim. Unset, the Host header is used.", False, ""),
 ]
 
 

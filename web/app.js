@@ -161,6 +161,7 @@
       return [agent, "SPIRE"];
     }
     if (name === "token" && permission === "issue") return ["Gateway", agent];
+    if (name === "dpop") return [agent, "Gateway"];
     if (name === "planner") return twoAgents ? ["Planner", "AP"] : ["Agent", "Gateway"];
     if (name === "token" && permission === "assertion") return [twoAgents ? "Planner" : "Agent", "Gateway"];
     if (name === "token" || name === "initialize" || name === "tools/list") return [agent, "Gateway"];
@@ -196,6 +197,12 @@
       return "The agent fetched its workload token";
     }
     if (name === "token" && permission === "exchange") return "The gateway accepted both proofs at the front door";
+    if (name === "dpop" && hop.decision === "deny") return "The DPoP proof was refused";
+    if (name === "dpop") {
+      if ((hop.actor || "").indexOf("planner-agent") >= 0) return "The gateway bound the planner token to the DPoP key";
+      if ((hop.actor || "").indexOf("ap-agent") >= 0) return "The gateway bound the AP agent token to the DPoP key";
+      return "The gateway bound the token to the DPoP key";
+    }
     if (name === "token" && permission === "issue") {
       if ((hop.actor || "").indexOf("planner-agent") >= 0) return "The gateway issued the planner resource token";
       if ((hop.actor || "").indexOf("ap-agent") >= 0) return "The gateway issued the AP agent resource token";
@@ -247,8 +254,11 @@
     if (name === "spire" && detail.indexOf("verified") >= 0) return "The program proof is a SPIFFE JWT, or a Kubernetes service-account token. Audience is pay-gateway. A token minted for Vault is refused here.";
     if (name === "spire") return "SPIRE names the program from the Unix user. In the lab, uid 1004 is the planner and uid 1001 is the AP agent. The workload JWT lasts two minutes.";
     if (name === "token" && permission === "exchange") return "POST /oauth/token is the front door. The person token and the program token both have audience pay-gateway. The requested audience for the new token is syndic.";
+    if (name === "dpop" && hop.decision === "deny") return "Exchange requires a DPoP proof of the caller's key. A missing proof, a bad proof, or a proof from another key is refused. No resource token is issued.";
+    if (name === "dpop") return "The caller sent a DPoP proof. The gateway wrote the key thumbprint into cnf.jkt. A copied token without that private key does not open POST /mcp. If malware sits inside the agent process, it can still use the key that process holds.";
     if (name === "token" && permission === "issue") return "The person stays sub. The program becomes act. Audience is syndic, the resource door. The person's original token is left behind.";
     if (name === "token" && permission === "delegate") return "A second program may hop once. The person stays the subject. The prior actor is nested inside act. A third hop is refused.";
+    if (name === "token" && permission === "on-behalf-of" && detail.indexOf("DPoP") >= 0) return "POST /mcp is the resource door. Authorization: DPoP carries the syndic token and a fresh proof. X-Workload-SVID carries a fresh workload JWT. act has to match that workload. A copied token without the key does not open this door.";
     if (name === "token" && permission === "on-behalf-of") return "POST /mcp is the resource door. Authorization carries the syndic token. X-Workload-SVID carries a fresh workload JWT. act has to match that workload.";
     if (name === "planner") return "The planner may enter tool:console. It has no executor tuple on a ledger tool, so the AP agent makes the later tool call.";
     if (name === "openfga" && object === "tool:console") return "Exchange is allowed only when the person, the group, and the program all pass on tool:console. Both names have to pass.";

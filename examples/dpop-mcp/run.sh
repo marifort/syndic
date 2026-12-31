@@ -9,6 +9,15 @@ if ! docker compose ps --status running --services 2>/dev/null | grep -qx gatewa
   exit 1
 fi
 
+bind="$(docker compose exec -T gateway printenv BIND_DPOP 2>/dev/null || true)"
+case "${bind}" in
+  1|true|yes|required) ;;
+  *)
+    echo "BIND_DPOP is off. Run ./scripts/bind-dpop.sh on, then rerun this example." >&2
+    exit 1
+    ;;
+esac
+
 docker compose -f docker-compose.yml -f examples/dpop-mcp/compose.yml up -d --no-deps web >/dev/null
 for _ in $(seq 1 40); do
   if docker compose exec -T web python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=2)" >/dev/null 2>&1; then

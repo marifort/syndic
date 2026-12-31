@@ -167,6 +167,8 @@ The program's token has two paths. The lab token is a SPIFFE JWT, checked with t
 
 The exchanged token is signed by a key only the gateway holds. The first start writes `/opt/app/state/obo-private.pem`, mode `0600`. `GET /oauth/jwks` publishes the public key, `kid` `syndic-obo`, `alg` `RS256`. HMAC and `alg: none` are not accepted as that token. A gateway-signed token presented again as the person's assertion is refused as already exchanged. There is no `OBO_JWT_SECRET`.
 
+`BIND_DPOP` selects the bound version of that token. On, the caller sends a DPoP proof at exchange and on each tool call, and the gateway writes `cnf.jkt`. Off, the token is a bearer token. Default lab sets `BIND_DPOP=1` on the gateway and on the Ask page. `./scripts/bind-dpop.sh on` or `off` writes those files and recreates gateway, planner, and web.
+
 When Vault or OpenFGA does not answer, the call is refused. The audit line has `decision` `block`, `vault_login` false, and no lease id. The reason is `Vault is unavailable. The call is refused.` or `OpenFGA is unavailable. The call is refused.` A role that was already minted is revoked before that line is written. A revoke that itself fails is a hop on the same line. `GET /health` stays up and does not call either service. `python -m gateway check` prints the same sentence, then `The refusal is written to the audit line.`, then `check failed`.
 
 A passing check mints each role a published connector names, and each write role, runs that role's query, stamps the session with the person in the check config, revokes the login, mints a second login of the same role, and reads `pg_roles`. The success line is `minted <role> and revoked, query ran, stamped <person>, absent from pg_roles`. On this lab the person was `alice`, and the roles were `ap-invoice-match`, `ap-product-match`, `ap-receipt-match`, `ap-vehicle-match`, `ap-invoice-record`, `ap-product-record`, and `ap-vehicle-record`. The warning that `ap.pay` can give `invoice has no purchase order`, and no fixture produces it, stayed a warning. The last line was `check ok`.
@@ -179,7 +181,7 @@ On 20 Dec 2026 this laptop pointed the gateway at a lab Okta authorization serve
 
 A write does not insert on the first call. The gateway returns the coerced fields and an approval id, waits up to 120 seconds, and mints the Vault role only after the person approves those exact fields. Deny writes nothing. The write token id is single use. A second program may exchange an already issued token once. The person stays `sub`. The chain stops at two hops. In the lab that second program is the planner agent, uid 1004. OpenFGA lets it enter `tool:console` and does not let it call a ledger tool.
 
-45 unit tests now run in `tests/` (`test_review.py`, `test_audit_login.py`, `test_edge_cases.py`, `test_approval_chain.py`, and `test_binding_lab.py`), covering issuer checks, signed audit chain tampering, Ask login cookies, confused-deputy and algorithm-confusion refusals, SQL/`LIKE` filter boundaries, mid-call Vault lease revocation, write approval, write-token replay, a two-hop delegation chain, and DPoP proof checks, and `docker build -t syndic .` produces the image. `.github/workflows/ci.yml` runs those two jobs on every push and pull request. A push publishes `ghcr.io/marifort/syndic`. A pull request builds the image and does not push it. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` (when the suite had 13 tests) and both succeeded. On 21 Dec 2026 this laptop ran all 42 tests then in the suite, then the lab page: direct Ask and planner Ask both returned `Pay invoice 4411`, Deny left invoice 4418 unwritten, Approve wrote invoice 4416 once, and Replay refused that write token. The named tests and that table are in [Syndic in five minutes](./SECURITY_OVERVIEW.md#the-new-checks). The printed lines are in [Step by step](./STEP_BY_STEP.md).
+46 unit tests now run in `tests/` (`test_review.py`, `test_audit_login.py`, `test_edge_cases.py`, `test_approval_chain.py`, and `test_binding_lab.py`), covering issuer checks, signed audit chain tampering, Ask login cookies, confused-deputy and algorithm-confusion refusals, SQL/`LIKE` filter boundaries, mid-call Vault lease revocation, write approval, write-token replay, a two-hop delegation chain, and DPoP proof checks, and `docker build -t syndic .` produces the image. `.github/workflows/ci.yml` runs those two jobs on every push and pull request. A push publishes `ghcr.io/marifort/syndic`. A pull request builds the image and does not push it. On 19 Dec 2026 the hosted workflow ran both jobs on `9cfa3e5` (when the suite had 13 tests) and both succeeded. On 21 Dec 2026 this laptop ran all 42 tests then in the suite, then the lab page: direct Ask and planner Ask both returned `Pay invoice 4411`, Deny left invoice 4418 unwritten, Approve wrote invoice 4416 once, and Replay refused that write token. The named tests and that table are in [Syndic in five minutes](./SECURITY_OVERVIEW.md#the-new-checks). The printed lines are in [Step by step](./STEP_BY_STEP.md).
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed.
 
@@ -193,7 +195,35 @@ One Vault login per call has not been timed under load. The fit is a question wh
 
 The person menu on the lab is still how the controller, the directory editor, and the auditor are chosen. A login in front of the Rules process is not in this image. That login is in [Syndic fittings](https://github.com/marifort/syndic-fittings). The Rules process still trusts the `person` field in the request.
 
+OpenFGA tuples in the lab are written by hand. A directory join from Entra or Okta groups is not in this image. That join is in [Syndic fittings](https://github.com/marifort/syndic-fittings).
+
+A write still waits for Approve. Default bootstrap leaves `BIND_STEP_UP` off. The Record screen sends Approve without a stamp. The lab example `examples/step-up-record/` is a mock HMAC stamp. It is not an Entra or Okta challenge.
+
+There is no Helm chart in this tree. The service-account token has not been presented by a live cluster.
+
 The review script's issuer, the closed-port check, and the Alice question were this laptop's compose stack. They were not a customer's SPIRE, Vault, OpenFGA, or ledger.
+
+### Future steps
+
+These four sit after the current lab. DPoP is already on the default path, and `BIND_DPOP` can turn that binding off. These four are not.
+
+1. **Step-up on Approve, against Entra or Okta.** Record already waits for a person. The reviewer page still says the gateway cannot tell a person's click from the agent sending the approval id. A real identity-provider challenge on Approve closes that hole. On Approve, require a fresh Entra or Okta token with `acr`, `amr`, and `auth_time`. Refuse a missing proof, the wrong person, or a stale login. Leave the lab stamp as the laptop stand-in until that issuer path is live. DPoP binds the token on a read. Step-up binds the person on a write.
+2. **A login on the Rules process.** Today the controller and auditor are a person menu. A sale needs the controller to submit and the auditor to publish as themselves. Until that login is in front of Rules, the process still trusts the `person` field in the request.
+3. **Kubernetes workload identity, proven on a cluster.** The gateway already accepts a service-account token in tests. A Helm chart and one live cluster run is what a platform team will ask for. Set `WORKLOAD_ISSUER` and the JWKS, present one projected token from a real cluster, and run one question. The gateway's own Vault login stays a SPIFFE JWT until that login is changed on purpose.
+4. **Directory join from Entra or Okta groups.** OpenFGA tuples written by hand are a lab. A buyer wants group membership from the identity provider they already run. The join writes those groups into OpenFGA. The gateway still decides the person and the program from the tuples it holds.
+
+### Free Entra and Okta licenses
+
+The lab issuer runs on 19 Dec 2026 and 20 Dec 2026 used an Entra ID Free tenant and an Okta Integrator Free Plan org. Those same free licenses can prove three of the four future steps. The Kubernetes step does not use Entra or Okta.
+
+| Step | Entra ID Free | Okta Integrator Free Plan |
+|---|---|---|
+| Step-up on Approve | A lab proof is possible: security-defaults MFA, optional claims `amr` and `auth_time`, and a fresh login. Conditional Access, including authentication contexts (`acrs`), needs Entra ID P1 | Step-up is on this plan: `acr_values`, `max_age`, and `auth_time`. A lab can send Alice back to Okta on Approve and refuse a missing, stale, or wrong-person token |
+| Login on the Rules process | The same OIDC login Ask already used. Controller and auditor sign in as themselves | The same OIDC login Ask already used |
+| Kubernetes service account and Helm | This step does not use Entra. A local cluster such as kind or minikube is enough for one live run | This step does not use Okta |
+| Directory join | Assigned security groups already put GUIDs on the access token. Microsoft Graph can list members of those groups. Dynamic groups need P1. Assigning a whole group to an enterprise app needs P1; on Free, assign the person as a user | The `groups` claim is already on the Syndic access token. The Groups API can feed OpenFGA |
+
+Okta Integrator Free is enough for the three identity steps. Entra ID Free is enough for Rules login, directory join, and a basic MFA challenge on Approve. The Entra Conditional Access version of step-up waits for P1. Kubernetes waits for a cluster.
 
 ### What to do next
 
@@ -201,6 +231,7 @@ The review script's issuer, the closed-port check, and the Alice question were t
 2. When their agent is a Kubernetes service account, set `WORKLOAD_ISSUER` and the JWKS, and run one question. The gateway's own Vault login stays a SPIFFE JWT until that login is changed on purpose.
 3. Run `examples/zero-secret-mcp/run.sh` against that same issuer, Vault, and ledger. The example as it ships still mints the person with the lab HMAC key.
 4. Ship the signed audit lines to the customer's append-only store. [Syndic fittings](https://github.com/marifort/syndic-fittings) can write a second signed copy. The gateway file is already the signed record.
+5. The four product steps after that lab path are in [Future steps](#future-steps): Entra or Okta step-up on Approve, a login on the Rules process, a live Kubernetes service-account run with a Helm chart, and a directory join from Entra or Okta groups.
 
 ### What not to add for the pilot
 
@@ -486,6 +517,8 @@ The gateway process reads these variables. The lab compose file sets them. A cus
 | `VAULT_AUDIENCE` | `vault.syndic.example`. The gateway's own workload JWT uses this when it logs in |
 | `GATEWAY_SPIFFE_ID` | `spiffe://syndic.example/workload/pay-gateway` |
 | `VAULT_RECORD_ROLE` | Replaces the Vault role on the `record_invoice` write. Unset, the gateway uses `vault_role` in `connectors/invoice.yaml`, which is `ap-invoice-record`. The match roles live on the connectors: `ap-invoice-match` and `ap-receipt-match` |
+| `BIND_DPOP` | On, the exchanged token is bound to the caller's DPoP key. Off, the token is a bearer token. Default lab is on. `./scripts/bind-dpop.sh on` or `off` writes the lab files |
+| `GATEWAY_HTTP_URL` | Public URL callers use in the DPoP `htu` claim. Unset, the gateway uses the Host header |
 
 `install` also reads `FGA_MODEL_PATH` and `FGA_ENV_FILE`. Unset, the model path is `model/authorization-model.json` beside the application, and the env file is `.state/fga.env`.
 
@@ -523,7 +556,7 @@ SPIRE 1.15.3, Vault 1.17.6, Postgres 16, OpenFGA 1.8.13, Python 3.12. The image 
 
 A customer keeps the two product commands: the gateway, and the policy process for the Rules tab. Each row in the lab table is a service they already run, or a program they write. The gateway keeps the same calls. `conf/real/` is where those services are named. `conf/demo/` is the laptop those names replace. The variables in Configuration are the same list. `python -m gateway check --config` names the same services for the operator check; the file and the lab list it still runs are in [Check](./CHECK.md). Some replacements are those variables. A ledger whose tables differ, and a check of their identity provider's own signature, are changes in the gateway. A login on the policy process is a change there. This section says which is which.
 
-**Their agent takes the demo page's calls.** The page stays in the image so the questions can be shown. Their program obtains a workload JWT and a person assertion, then calls `POST /oauth/token` with audience `syndic`. It calls the tools with the exchanged token and the same workload JWT. It calls their model with the question and the tool results. The exchanged token and the workload JWT stay in the agent. `policy/users.yaml` is the demo page's menu, so their agent does not read it. Their auditor's program calls `list_decisions`. The Decisions tab is the lab's copy of that call. Their SPIRE does not have to use uid 1001. The next paragraph is that proof.
+**Their agent takes the demo page's calls.** The page stays in the image so the questions can be shown. Their program obtains a workload JWT and a person assertion, then calls `POST /oauth/token` with audience `syndic`. It calls the tools with the exchanged token and the same workload JWT. When `BIND_DPOP` is on, those two calls also send a DPoP proof, and `POST /mcp` uses `Authorization: DPoP`. When it is off, `POST /mcp` uses `Authorization: Bearer`. It calls their model with the question and the tool results. The exchanged token and the workload JWT stay in the agent. `policy/users.yaml` is the demo page's menu, so their agent does not read it. Their auditor's program calls `list_decisions`. The Decisions tab is the lab's copy of that call. Their SPIRE does not have to use uid 1001. The next paragraph is that proof.
 
 **Their workload identity replaces the uid entries.** The gateway fetches its own JWT from `SPIRE_SOCKET` and verifies the agent's SPIFFE JWT with the keys at `JWKS_PATH`. The agent's subject has to be a SPIFFE ID in `TRUST_DOMAIN`. The lab registers that ID from a Unix uid. Their SPIRE agent registers the same kind of ID for their agent and for the gateway. Vault's login role allows `GATEWAY_SPIFFE_ID` at audience `VAULT_AUDIENCE`.
 

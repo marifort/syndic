@@ -19,6 +19,7 @@ from gateway.connectors import Connector, ConnectorError, connector_to_record
 from gateway.record import coerce, field_schema, json_prompt, json_values, role_for
 from gateway.rules import fill_template
 from gateway.spiffe import fetch_svid
+from gateway.dpop_client import mcp_door_detail
 from gateway.web import exchange, mcp, post_json, tool_payload, trace
 
 _pending: dict[str, dict] = {}
@@ -194,7 +195,7 @@ def _tool_hops(
     if status == 200:
         hops.append(trace(
             "token", user, role, "on-behalf-of", "mcp", "allow",
-            f"{tool} on the resource door POST /mcp. DPoP token audience syndic. Workload JWT matched act.",
+            mcp_door_detail(tool),
             spiffe_id,
         ))
     hops.extend(tool_hops)

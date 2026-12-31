@@ -8,6 +8,7 @@ ROOT="$(cd "${DIR}/../.." && pwd)"
 
 "${DIR}/01-start.sh"
 "${DIR}/02-lab.sh"
+"${ROOT}/scripts/bind-dpop.sh" on
 "${ROOT}/examples/dpop-mcp/run.sh"
 "${DIR}/03-check.sh"
 "${DIR}/04-fail-closed.sh"

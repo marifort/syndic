@@ -32,6 +32,14 @@ if ! docker compose ps --status running --services 2>/dev/null | grep -qx gatewa
   echo "The lab is not running. Start it first: ./scripts/bootstrap.sh" >&2
   exit 1
 fi
+bind="$(docker compose exec -T gateway printenv BIND_DPOP 2>/dev/null || true)"
+case "${bind}" in
+  1|true|yes|required) ;;
+  *)
+    echo "BIND_DPOP is off. Run ./scripts/bind-dpop.sh on, then rerun this example." >&2
+    exit 1
+    ;;
+esac
 if [[ ! -f .state/audit.jsonl && ! -d .state ]]; then
   echo "No .state directory. Run ./scripts/bootstrap.sh" >&2
   exit 1

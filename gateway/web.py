@@ -25,7 +25,7 @@ from gateway.ask_login import (
 )
 from gateway.authz_data import load_users
 from gateway.connectors import ConnectorError, reload_connectors
-from gateway.dpop_client import exchange_headers, mcp_headers
+from gateway.dpop_client import exchange_headers, mcp_door_detail, mcp_headers
 from gateway.rules import load_rules, swap_rules
 from gateway.spiffe import fetch_svid
 from gateway.tokens import TOKEN_EXCHANGE, mint_user_assertion
@@ -387,7 +387,7 @@ def _call_match(
     if _status == 200:
         hops.append(trace(
             "token", user, role, "on-behalf-of", "mcp", "allow",
-            f"{tool} on the resource door POST /mcp. DPoP token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+            mcp_door_detail(tool, RESOURCE_AUDIENCE),
             spiffe_id,
         ))
     hops.extend(match_hops)
@@ -463,7 +463,7 @@ def ask(
     if not policy_err and policy is not None:
         hops.append(trace(
             "token", user, role, "on-behalf-of", "mcp", "allow",
-            f"search_policy on the resource door POST /mcp. DPoP token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+            mcp_door_detail("search_policy", RESOURCE_AUDIENCE),
             spiffe_id,
         ))
     hops.extend(policy_hops)
@@ -482,7 +482,7 @@ def ask(
         if _listed == 200:
             hops.append(trace(
                 "token", user, role, "on-behalf-of", "mcp", "allow",
-                f"tools/list on the resource door POST /mcp. DPoP token audience {RESOURCE_AUDIENCE}. Workload JWT matched act.",
+                mcp_door_detail("tools/list", RESOURCE_AUDIENCE),
                 spiffe_id,
             ))
         columns = filter_columns(listing, str(passages[0]["tool"]))

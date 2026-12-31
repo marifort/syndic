@@ -18,7 +18,7 @@ This example runs the same question two ways, on your laptop, and shows the diff
 
 ## Run it
 
-You need Docker, `jq`, and `python3`. The lab has to be running first. Ollama is optional.
+You need Docker, `jq`, and `python3`. The lab has to be running first. Default bootstrap sets `BIND_DPOP=1`. If binding is off, run `./scripts/bind-dpop.sh on` first. Ollama is optional.
 
 ```bash
 ./scripts/bootstrap.sh                          # once. Starts the lab

@@ -10,6 +10,71 @@ Publish from a desktop browser. The article editor is not in the LinkedIn phone 
 
 Publish the main article first, then the thirteen that follow. The twelfth and thirteenth are optional binding articles (DPoP and step-up). They describe `examples/dpop-mcp/` and `examples/step-up-record/`, which are not part of the default review script. The ninth and the tenth are the January pair: one call on the Ask screen, then where that sequence stops and what the auditor keeps. The eleventh is the Record screen: the wait, Approve, Deny, and Replay.
 
+## Hold until publishing: DPoP is now on the default lab
+
+Do not paste the hop, stops, Record hops, or DPoP articles from the current drafts. The lab now sets `BIND_DPOP=1`. Ask and Record send a DPoP proof. The hop counts and the "default lab leaves binding off" sentences are stale. `./scripts/bind-dpop.sh off` still leaves a bearer token, and the sequence then has no `dpop` hop. Step-up is still off. Leave the article wording in `docs/ARTICLES.md` until publishing, then change it, rebuild the HTML, and retake the sequence screenshots.
+
+On 31 Dec 2026 this laptop ran the bound lab. These are the counts to use after the drafts are updated. The sequence now names the `dpop` hop as the bind at exchange. Hop counts stay the same. Retake the sequence screenshots so the captions match.
+
+| Walk | Old count | Count on 31 Dec 2026 |
+|---|---|---|
+| Alice, Northwind 9800 | 39 hops | 40 hops. Hop 10 is `dpop`. Payroll denies are hops 20, 21, and 22. Vault is hop 37. The model writes the sentence on hop 40 |
+| Bob, same question | 9 hops | 9 hops. OpenFGA refuses before a DPoP hop is drawn |
+| Alice, staff compensation | 27 hops | 28 hops. Hop 10 is `dpop` |
+| Alice, planner checkbox | 52 hops | 54 hops. Hop 9 and hop 24 are `dpop` |
+| Record 4416, pending | 19 hops. Wait at hop 19 | 20 hops. Hop 11 is `dpop`. The wait is hop 20 |
+| Record 4418, then Deny | 27 hops. Deny at hop 20 and hop 27 | 28 hops. Deny at hop 21 and hop 28 |
+
+With `./scripts/bind-dpop.sh off` on that same day, Alice's Northwind 9800 question drew 39 hops and the planner question drew 52 hops. Those unbound counts match the old drafts. The articles still describe the lab as it ships, which is binding on.
+
+Approve and Replay were not recounted on that run. Recount them before the Record hops article is pasted.
+
+### Ninth: hops
+
+- Change the title and the table from thirty-nine hops to forty hops.
+- Change "drew 39 hops" to 40 hops.
+- Name hop 10 as the DPoP bind at exchange. The caller sent a proof. The gateway wrote `cnf.jkt`.
+- Change hops 19, 20, and 21 to hops 20, 21, and 22.
+- Change hop 36 to hop 37, and hop 39 to hop 40.
+- In the front-door stage, say the agent also sent a DPoP proof, and the issued token is bound to that key.
+- In the resource-door stage, say `POST /mcp` carries `Authorization: DPoP` and a fresh proof. A copied token without the key does not open that door.
+- Retake `hops-verdict.png`, `hops-lanes.png`, `hops-payroll.png`, and `hops-vault.png`. The hop numbers on those pictures are the old ones.
+
+### Tenth: stops
+
+- Change 27 hops to 28 hops on the payroll question.
+- Change 52 hops to 54 hops on the planner question.
+- Bob stays nine hops.
+- Replace "The tokens are bearer tokens with a two-minute life" with the bound-token limit: a copied token without the DPoP key does not open `POST /mcp`. If malware sits inside the agent process, it can still use the private key that process holds.
+- Retake `stops-payroll.png`, `stops-payroll-hops.png`, and `stops-planner.png`.
+
+### Eleventh: record hops
+
+- Change the pending count from 19 to 20, and the wait from hop 19 to hop 20.
+- Change Deny from 27 hops to 28 hops. The red Deny hops are 21 and 28.
+- Name the `dpop` hop on the pending card.
+- Recount Approve and Replay, then change "thirty hops", hop 27 to hop 30, hop 31, and hop 38 to the new numbers.
+- Retake the Record sequence screenshots after that recount.
+
+### Twelfth: binding
+
+- Change the table line. The article is no longer "what the lab DPoP example adds" on a default bearer lab. The default lab now binds the token.
+- Replace "The default lab leaves that binding off" and "`./scripts/review/all.sh` do not turn it on". Bootstrap turns `BIND_DPOP` on. The review script runs `./scripts/bind-dpop.sh on`, then `examples/dpop-mcp/run.sh`, after the lab Ask. Ask and Record send the proof. `./scripts/bind-dpop.sh off` is the bearer version.
+- Change "The first picture is the lab as it ships." The first picture is a stolen bearer pair. The lab as it ships is the second picture.
+- Replace "The default compose file leaves the binding off."
+- Replace "the lab read is two bearer strings with a two-minute life. The example adds a key."
+- Keep the malware limit.
+- `binding-bearer.png` can stay as the stolen-token picture if the caption says that is the unbound case, not the lab default.
+- After `ARTICLES.md` changes, run `python3 docs/linkedin/build_articles.py` so `binding.html` and `stops.html` match.
+
+### Publishing notes
+
+- Line 11 of this file still says the DPoP example is not part of the default review script. Change that when the articles are updated.
+- `docs/linkedin/build_articles.py` still captions `binding-bearer.png` as a stolen bearer pair. Keep that caption only if the article no longer calls it the lab default.
+- The approve article's "suite is now 42 tests" is a dated count from 21 Dec 2026. Leave it unless that article is being rewritten.
+
+The thirteenth article, step-up, still matches the lab: the stamp stays off, and Record still approves without it.
+
 ## Scheduled
 
 These six articles are scheduled on LinkedIn. After each one is up, put its URL in [urls.json](./urls.json). DPoP follows the stops article. Step-up follows DPoP and Record hops.

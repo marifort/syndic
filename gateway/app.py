@@ -466,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
         groups = [str(item) for item in claims.get("groups") or []]
         dpop_proof = self.headers.get("DPoP", "")
         dpop_jkt = None
-        if dpop_proof.strip() or bind_dpop():
+        if bind_dpop():
             if not dpop_proof.strip():
                 hops.append(hop("dpop", subject, role, "dpop", requested, "deny", "DPoP proof is required", actor))
                 self._refuse_exchange(subject, actor, role, "DPoP proof is required", hops)

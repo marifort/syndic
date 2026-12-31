@@ -20,6 +20,10 @@ from jwt.algorithms import RSAAlgorithm
 _KEY: Any = None
 
 
+def bind_dpop() -> bool:
+    return os.environ.get("BIND_DPOP", "").strip().lower() in {"1", "true", "yes", "required"}
+
+
 def private_key() -> Any:
     global _KEY
     if _KEY is None:
@@ -56,12 +60,31 @@ def proof(method: str, path: str, access_token: str | None = None, key: Any = No
 
 
 def exchange_headers() -> dict[str, str]:
+    if not bind_dpop():
+        return {}
     return {"DPoP": proof("POST", "/oauth/token")}
 
 
 def mcp_headers(token: str, svid: str) -> dict[str, str]:
+    if not bind_dpop():
+        return {
+            "Authorization": f"Bearer {token}",
+            "X-Workload-SVID": svid,
+        }
     return {
         "Authorization": f"DPoP {token}",
         "DPoP": proof("POST", "/mcp", token),
         "X-Workload-SVID": svid,
     }
+
+
+def mcp_door_detail(tool: str, audience: str = "syndic") -> str:
+    if bind_dpop():
+        return (
+            f"{tool} on the resource door POST /mcp. DPoP token audience {audience}. "
+            "Workload JWT matched act."
+        )
+    return (
+        f"{tool} on the resource door POST /mcp. Token audience {audience}. "
+        "Workload JWT matched act."
+    )

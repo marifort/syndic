@@ -102,7 +102,7 @@ The front door is used first, to mint a token. The resource door is used after t
 
 `POST /oauth/token` is the front door. On Alice's ask it runs once, at the start. The person token and a SPIRE JWT, both audience `pay-gateway`, go in. A two-minute token with audience `syndic` comes out. On a planner ask this door runs twice. This door never runs a tool, never calls Vault, and never reads Postgres.
 
-`POST /mcp` is the resource door. `initialize` checks neither token. `tools/list` and `tools/call` require the `syndic` token in `Authorization` and a fresh SPIRE JWT in `X-Workload-SVID`. On Alice's ask that is `search_policy`, then `tools/list`, then `match_invoice`. The MCP JWT still has audience `pay-gateway`. What is bound to this door is the DPoP token and a proof from the key named in `cnf.jkt`.
+`POST /mcp` is the resource door. `initialize` checks neither token. `tools/list` and `tools/call` require the `syndic` token in `Authorization` and a fresh SPIRE JWT in `X-Workload-SVID`. On Alice's ask that is `search_policy`, then `tools/list`, then `match_invoice`. The MCP JWT still has audience `pay-gateway`. When `BIND_DPOP` is on, what is bound to this door is the DPoP token and a proof from the key named in `cnf.jkt`. When it is off, `Authorization` carries a bearer token.
 
 Alice's person token may be shown only at the front door. The exchanged token may be shown only at the resource door. A Vault JWT is a third door: only the gateway fetches it, and only after a tool check has passed. The front door turns two proofs into a `syndic` token. The resource door spends that token on tools.
 
@@ -418,7 +418,7 @@ A customer's SPIRE can use a different proof, such as a Kubernetes service accou
 
 One page, http://127.0.0.1:8787. The person menu chooses who is at the screen, and the top menu keeps only that person's screens. Alice sees Ask and Record. Bob sees Ask. The controller sees Policy, with Rules and Connectors. The directory editor sees Policy, with Users, Tuples, and Model. The auditor sees Decisions, Product, and Policy. On that Policy screen the rule form is read-only. This page ships in the image as the demo of the AP agent. A customer's agent takes its calls: the person's assertion, a workload token, `POST /oauth/token`, then the tools. Their SPIRE can use a proof other than uid 1001. The Rules process stays. How that split sits in the product, including what stays open, is in [Product](./PRODUCT.md#the-demo-page). The policy process on port 8789 is product, in its own process, and the Rules row on the Policy tab is the configuration a controller keeps. The person menu, and the Users, Tuples, and Model rows, are the lab: a stand-in directory, and a model file that waits for the next install. The gateway does not serve any of these pages.
 
-Ask shows Rule, User, and Role. The question field and the buttons post the selected rule with the person. Each answer is a row, newest first. The latest row is selected, and its sheet is under the list. Clicking another row shows that question. The sheet shows the question, the headline, `payable`, the facts for that connector, the clause, the explanation, and the hop list. Authorization and the ledger sentence are on the Decisions record. They are not repeated as facts on the ask sheet. The hops are on both.
+Ask shows Rule, User, and Role. The question field and the buttons post the selected rule with the person. Each answer is a row, newest first. The latest row is selected, and its sheet is under the list. Clicking another row shows that question. The sheet shows the question, the headline, `payable`, the facts for that connector, the clause, the explanation, and the hop list. Authorization and the ledger sentence are on the Decisions record. They are not repeated as facts on the ask sheet. The hops are on both. When `BIND_DPOP` is on, that list names the bind at exchange: the gateway bound the token to the DPoP key. When it is off, the list has no `dpop` hop.
 
 Record is a tab on the same page, port 8787. It is the lab view of `record_invoice`. The insert is the gateway's. It has no Rule control, because recording an invoice is one tool. It always records as Alice. A person added on the policy screen can ask. The Record tab does not offer them the form. Each result is a row, newest first. The latest row is selected, and its card is under the list. Clicking another row shows that card. The pending card and the recorded card both draw the hop list for that call.
 
@@ -686,16 +686,16 @@ The image is `syndic`. The default command is `python -m gateway`, listening on 
 | `actor_token` | A SPIFFE JWT-SVID for audience `pay-gateway`. When `WORKLOAD_ISSUER` is set, a projected Kubernetes service-account token for that same audience is also accepted. HMAC and `alg: none` are refused on both |
 | `audience` | `syndic` |
 
-Success is HTTP 200. The body has `access_token`, `token_type` DPoP, `expires_in` 120, and `issued_token_type` for an access token. The token's subject is the person. `act.sub` is the agent's SPIFFE ID. The audience is `syndic`. The lifetime is two minutes. `cnf.jkt` is the thumbprint of the caller's DPoP key. `hops` is the check list, including the `dpop` hop.
+Success is HTTP 200. The body has `access_token`, `expires_in` 120, and `issued_token_type` for an access token. The token's subject is the person. `act.sub` is the agent's SPIFFE ID. The audience is `syndic`. The lifetime is two minutes. When `BIND_DPOP` is on, `token_type` is DPoP, `cnf.jkt` is the thumbprint of the caller's DPoP key, and `hops` includes the `dpop` hop. When it is off, `token_type` is Bearer and there is no `dpop` hop.
 
 Refusal is HTTP 400, `invalid_grant`, with `error_description`. An assertion with no group, a missing actor, a wrong audience, a subject that is not a person id, an app-only token, or a token that was already exchanged stops here. A second program may present that exchanged token as `subject_token`. The new token keeps the person as `sub` and nests the prior actor. A third hop returns `delegation depth exceeded`. The same actor returns `actor is already in the delegation chain`. OpenFGA stopping the person or the program also stops here, and that refusal is written to the audit file. Bob's line is that write. Every exchanged token has a `jti`.
 
-`POST /mcp` is JSON-RPC. `initialize` does not check either token. The server name in the result is `syndic`, version 0.4.0. `tools/list` and `tools/call` require both headers:
+`POST /mcp` is JSON-RPC. `initialize` does not check either token. The server name in the result is `syndic`, version 0.4.0. `tools/list` and `tools/call` require both headers. When `BIND_DPOP` is on, they also require the proof:
 
 | Header | What it is |
 |--------|------------|
-| `Authorization` | `DPoP` and the exchanged token. Audience `syndic` |
-| `DPoP` | A fresh proof for `POST /mcp`. It carries `ath`, the hash of that token, and it is signed by the key named in `cnf.jkt` |
+| `Authorization` | When `BIND_DPOP` is on, `DPoP` and the exchanged token. When it is off, `Bearer` and the exchanged token. Audience `syndic` |
+| `DPoP` | Required when `BIND_DPOP` is on. A fresh proof for `POST /mcp`. It carries `ath`, the hash of that token, and it is signed by the key named in `cnf.jkt` |
 | `X-Workload-SVID` | A fresh SPIFFE JWT, audience `pay-gateway`, or, when `WORKLOAD_ISSUER` is set, a projected service-account token for that audience. Its subject has to equal `act.sub` |
 
 A missing header or a token that is not on-behalf-of is HTTP 403.
@@ -818,9 +818,21 @@ An authorization-model change staged for the next install is not the model the r
 
 ## Optional binding: DPoP on a read, and a step-up stamp on a write
 
-The default lab turns DPoP on. `conf/demo/gateway.env` sets `BIND_DPOP=1` and `GATEWAY_HTTP_URL=http://gateway:9090`. Ask, Record, the planner hop, and `./scripts/review/all.sh` send a DPoP proof. The hop list under a question grows a `dpop` step at exchange. Step-up on a write stays off. That proof is a separate script. It turns `BIND_STEP_UP` on, runs the checks, then puts `conf/demo/gateway.env` back and restarts the gateway.
+The default lab turns DPoP on. `conf/demo/gateway.env` and `conf/demo/web.env` set `BIND_DPOP=1` and `GATEWAY_HTTP_URL=http://gateway:9090`. Ask, Record, the planner hop, and `./scripts/review/all.sh` send a DPoP proof. The sequence under a question names that bind at exchange: the gateway bound the token to the DPoP key. Step-up on a write stays off. That proof is a separate script. It turns `BIND_STEP_UP` on, runs the checks, then puts `conf/demo/gateway.env` back and restarts the gateway.
 
-The commands are in [Demo: DPoP binding](./DEMO.md#dpop-binding-example) and [Demo: step-up on a write](./DEMO.md#step-up-on-a-write). The short READMEs are [DPoP binding](../examples/dpop-mcp/README.md) and [step-up on write](../examples/step-up-record/README.md).
+### Two versions of the exchanged token
+
+`BIND_DPOP` is the switch. On, the gateway requires a DPoP proof at exchange and again on each tool call, and it binds the token to the caller's key. Off, the exchanged token is a bearer token. The lab clients follow the same variable: they send a proof only when binding is on.
+
+```bash
+./scripts/bind-dpop.sh status
+./scripts/bind-dpop.sh off
+./scripts/bind-dpop.sh on
+```
+
+The script writes both lab env files and recreates gateway, planner, and web. On 31 Dec 2026 Alice's Northwind 9800 question drew 40 hops with binding on, and hop 10 was the bind. The same question drew 39 hops with binding off, and the sequence had no `dpop` hop. The planner question drew 54 hops with binding on and 52 hops with binding off. `./examples/dpop-mcp/run.sh` needs binding on.
+
+The commands are in [Demo: two versions](./DEMO.md#two-versions-dpop-on-and-off), [Demo: DPoP binding](./DEMO.md#dpop-binding-example), and [Demo: step-up on a write](./DEMO.md#step-up-on-a-write). The short READMEs are [DPoP binding](../examples/dpop-mcp/README.md) and [step-up on write](../examples/step-up-record/README.md).
 
 ### Why a bearer token is not enough
 
@@ -836,13 +848,13 @@ The client makes an RSA key. At `POST /oauth/token` it sends a DPoP proof for th
 
 The same script then tries two refusals. An exchange with no DPoP proof is refused. A bound token presented with a proof from a different key is refused, because the thumbprint does not match `cnf.jkt`. The workload JWT is still required.
 
-A pass prints `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. That terminal output is the pass or fail of the script. The lasting record is the audit file, described below. Ask still shows the bound call: the hop list includes `dpop` at exchange. After `PASS`, binding stays on. The next Ask is a DPoP call again.
+A pass prints `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. That terminal output is the pass or fail of the script. The lasting record is the audit file, described below. Ask still shows the bound call: the sequence names the DPoP bind at exchange. After `PASS`, binding stays on. The next Ask is a DPoP call again.
 
 This example does not prove that Entra or Okta issued a DPoP-bound token. If malware sits inside the agent process, it can still use the private key that process holds. Binding shrinks the replay of a stolen token string. Workload identity stays. A write still waits for Approve.
 
 ### Why Approve is not yet a person proof
 
-A write waits. The first `record_invoice` returns pending. Approve sends the approval id back on the same agent path. The gateway binds the person, the actor, the tool, the field digest, and the write-token id. It does not yet take a fresh proof from the identity provider that the person stepped up. The click is not a second identity-provider event.
+A write waits. The first `record_invoice` returns pending. Approve sends the approval id back on the same agent path. The gateway binds the person, the actor, the tool, the field digest, and the write-token id. It does not yet take a fresh proof from the identity provider that the person stepped up. The click is not a second identity-provider event. The future step is a real Entra or Okta challenge on Approve. [Product](./PRODUCT.md#future-steps) is that list. [Free Entra and Okta licenses](./PRODUCT.md#free-entra-and-okta-licenses) says what a Free tenant and an Integrator Free Plan org can prove.
 
 RFC 9470 is the OAuth 2.0 Step Up Authentication Challenge Protocol. A login token says the person signed in. A write can ask for a stronger or fresher proof of that same person. The resource answers HTTP 401 with `insufficient_user_authentication`, and it names the authentication context it needs (`acr_values`) and how recent that authentication must be (`max_age`). The client sends the person back to the identity provider. After that check, the new token carries `acr`, the authentication context, `amr`, the methods used, and `auth_time`. RFC 8176 names those method values, including `mfa`. The resource accepts the call only when that proof is present. CIBA is a different flow: the client asks the identity provider to reach the person on another device.
 

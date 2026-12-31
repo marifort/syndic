@@ -20,6 +20,7 @@ services:
     environment:
       GATEWAY_URL: http://gateway:9090
       GATEWAY_HTTP_URL: http://gateway:9090
+      BIND_DPOP: "1"
       PYTHONPATH: /opt/app
       SPIRE_SOCKET: /opt/spire/sockets/agent/api.sock
       OLLAMA_URL: http://host.docker.internal:11434

@@ -87,6 +87,7 @@ The control a reviewer cares about is that the person who proposes a change is n
 | Who the person is, and their groups | The identity provider | Directory or identity team | The provider's own process | A shared HMAC secret and a menu. A deployment sets `IDP_ISSUER` and leaves the HMAC key unset |
 | Which program the agent is | SPIRE registration, or a projected service-account token | Platform or security | Customer's workload process | A Unix user id. `WORKLOAD_ISSUER` accepts the service-account token beside the SPIFFE JWT |
 | Lifetime of the token and of the database login | The token exchange, and the Vault role | Platform or security | Customer's change process | Two minutes each |
+| Whether the exchanged token is bound to a DPoP key | `BIND_DPOP` on the gateway and the agent | Platform or security | Customer's change process | Default on. `./scripts/bind-dpop.sh on` or `off` |
 | The prompt for the model | The agent | Agent developer | The agent's own release process. The gateway does not depend on it | Constants in `gateway/web.py` |
 | The decision log | `AUDIT_PATH` | Written by the gateway | Read by the auditor | `list_decisions`, and the Decisions tab |
 
@@ -94,5 +95,5 @@ The control a reviewer cares about is that the person who proposes a change is n
 
 - **The Connectors tab has no second person.** A connector holds SQL, which is the data owner's. In a deployment, connector files should arrive through the customer's own change process, such as a pull request, review, and deploy, and the gateway should mount them read-only. In the lab the policy process can write them.
 - **Tuples have no separate publisher.** The directory editor submits and publishes. A tuple list has to pass the reference checks first, which stops a change that flips Alice, Bob, the auditor, or the two programs, but it is not the same as a second person.
-- **The person menu is not a login.** Until the customer's login sits in front of the policy process, "a second person approves" is a workflow, not an enforced control. [Product](./PRODUCT.md#replacing-the-lab) says how their login replaces the menu.
+- **The person menu is not a login.** Until the customer's login sits in front of the policy process, "a second person approves" is a workflow, not an enforced control. [Product](./PRODUCT.md#replacing-the-lab) says how their login replaces the menu. [Future steps](./PRODUCT.md#future-steps) names that login with the other three product steps.
 - **The lab's agent has no connector file either, for the filter.** The demo page builds its filter prompt from `tools/list`, the same list a customer's agent gets. It still reads the rule files for headlines and buttons, and the `write` block of a connector for the Record screen. A customer's agent has neither, and writes its own wording.
