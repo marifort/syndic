@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syndic — the door in front of a finance agent</title>
+  <meta name="description" content="Syndic is the gateway an access team runs in front of an agent. The published rule sets payable, and the database credential is revoked before the answer returns.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="badge.png">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <img class="mark" src="badge.png" width="36" height="36" alt="Marifort">
+      <span>Syndic</span>
+    </div>
+    <nav>
+      <a href="https://github.com/marifort/syndic">GitHub</a>
+      <a href="https://github.com/marifort/syndic/blob/main/docs/SECURITY_OVERVIEW.md">Reviewer page</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="kicker">Accounts payable · MCP · Vault</p>
+      <h1>The agent holds no long-lived database login.</h1>
+      <p class="lead">An agent that reads a ledger usually keeps a password that outlives the question. The access team cannot see who asked, which program called, or that the password was gone before the answer came back. Syndic is the door in front of that agent. The published rule sets <code>payable</code>. The gateway borrows a database login for that one call, revokes it, and writes who asked.</p>
+    </section>
+
+    <section class="demo" aria-labelledby="demo-title">
+      <h2 id="demo-title">Three questions. Three answers.</h2>
+      <div class="cards">
+        <figure>
+          <img src="ask.png" alt="Alice asks whether Northwind invoice 9800 can be paid. The headline is Pay invoice 4411.">
+          <figcaption>
+            <strong>Alice, accounts payable.</strong>
+            Can we pay Northwind’s packing-supplies invoice for 9800? The headline is Pay invoice 4411. <code>payable</code> is true.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="bob.png" alt="Bob asks the same pay question. The headline is No tool token.">
+          <figcaption>
+            <strong>Bob, engineering.</strong>
+            The same question. He receives no tool token. The ledger is not opened. The model is not called.
+          </figcaption>
+        </figure>
+        <figure>
+          <img src="payroll.png" alt="Alice asks about staff compensation. The headline is Outside accounts payable.">
+          <figcaption>
+            <strong>Staff compensation.</strong>
+            The question is outside accounts payable. The payroll file stays closed. The ledger is not read.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="run" aria-labelledby="run-title">
+      <div>
+        <h2 id="run-title">Two commands</h2>
+        <p>Docker, <code>jq</code>, and <code>python3</code>. This proof does not need a model.</p>
+        <pre><code>./scripts/bootstrap.sh
+./examples/zero-secret-mcp/run.sh</code></pre>
+        <p class="quiet">Or pull the image: <code>docker pull ghcr.io/marifort/syndic:1.3</code></p>
+      </div>
+      <div class="review">
+        <h2>The person who has to approve it</h2>
+        <p>Syndic in five minutes says what you can check yourself, and what the checks do not show.</p>
+        <p><a class="button" href="https://github.com/marifort/syndic/blob/main/docs/SECURITY_OVERVIEW.md">Read the reviewer page</a></p>
+        <p class="quiet">Apache License 2.0. Copyright 2026 Marifort.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

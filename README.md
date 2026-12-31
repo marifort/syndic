@@ -11,6 +11,23 @@ The agent holds no long-lived database login. The gateway borrows one for that c
 
 Docker, `jq`, and `python3`. This proof does not need Ollama. Stop with `./scripts/down.sh`.
 
+- **No long-lived database login in the agent.** Vault mints a role for one call and the gateway revokes it before returning the result.
+- **Two verified identities.** The person comes from the identity provider. The program comes from SPIRE or a Kubernetes service account. OpenFGA must allow both.
+- **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values. The connector holds the `SELECT`. The published rule sets `payable`.
+- **Signed, chained audit log.** Every allow and refusal appends a signed JSON line with the SHA-256 of the previous line.
+
+The person who has to approve the agent can read [Syndic in five minutes](docs/SECURITY_OVERVIEW.md). The landing page is [marifort.github.io/syndic](https://marifort.github.io/syndic/). Pull the image with `docker pull ghcr.io/marifort/syndic:1.3`.
+
+## Guarantees and limits
+
+- **No long-lived database login in the agent.** Vault mints a role for one call and the gateway revokes it before returning the result (`examples/zero-secret-mcp/run.sh`).
+- **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. The gateway exchanges those two proofs (RFC 8693) for a two-minute token that names both. OpenFGA must allow both. [Plain English](docs/PLAIN_ENGLISH.md#rfc-8693-the-token-exchange) is that exchange.
+- **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values on identifying columns; the connector holds the `SELECT`.
+- **Signed, chained audit log.** Every allow and refusal appends a signed JSON line to `AUDIT_PATH` with the SHA-256 of the previous line (`GET /audit/jwks`).
+- **Write approval, single-use write tokens, and a two-agent chain.** Record waits for the person to approve the exact fields. A write token id is used once. Ask can run through the planner agent and then the AP agent. Nested `act` claims keep the person as `sub`.
+- **Adversarial boundary checks.** 42 unit tests run in CI (`python -m unittest discover -s tests -v`), including [12 adversarial checks](tests/test_edge_cases.py) for confused-deputy OBO replay, RS256/HS256 algorithm confusion, audit-chain tampering, SQL/LIKE filter smuggling, and mid-call Vault lease revocation, plus [approval, replay, and chain checks](tests/test_approval_chain.py). Summary: [Adversarial checks](docs/SECURITY_OVERVIEW.md#adversarial-checks).
+- **Explicit limits.** If a revoke fails or the process is killed between mint and revoke, the Vault role lives until its two-minute TTL. Lab defaults (`conf/demo/`, Vault `root`, HMAC, sqlite OpenFGA) are laptop stand-ins. Full detail: [Limits](#limits).
+
 An agent that reads a ledger usually holds a database login that outlives the question. The access team cannot see who asked, which program called, or that the password was gone before the answer came back. The project stays in review.
 
 Syndic is the door in front of that agent. The person is named by their identity provider. The program calls MCP. The gateway checks both, reads the published rule, borrows a database login for that one call, revokes it, and writes the decision down. Paying the vendor stays with the ERP.
@@ -28,17 +45,7 @@ flowchart LR
     MCP --> Audit
 ```
 
-The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one signed line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line. The person who has to approve the agent can read [Syndic in five minutes](docs/SECURITY_OVERVIEW.md). It says what you can check yourself, and what the checks do not show.
-
-## Guarantees and limits
-
-- **No long-lived database login in the agent.** Vault mints a role for one call and the gateway revokes it before returning the result (`examples/zero-secret-mcp/run.sh`).
-- **Two verified identities.** The person comes from an OIDC issuer (`IDP_ISSUER`) or the lab HMAC stand-in; the program comes from SPIRE or a projected Kubernetes service-account token. The gateway exchanges those two proofs (RFC 8693) for a two-minute token that names both. OpenFGA must allow both. [Plain English](docs/PLAIN_ENGLISH.md#rfc-8693-the-token-exchange) is that exchange.
-- **Rule-bound calls, no raw SQL.** A caller names a rule (`ap.pay`, `ap.receive`) and filter values on identifying columns; the connector holds the `SELECT`.
-- **Signed, chained audit log.** Every allow and refusal appends a signed JSON line to `AUDIT_PATH` with the SHA-256 of the previous line (`GET /audit/jwks`).
-- **Write approval, single-use write tokens, and a two-agent chain.** Record waits for the person to approve the exact fields. A write token id is used once. Ask can run through the planner agent and then the AP agent. Nested `act` claims keep the person as `sub`.
-- **Adversarial boundary checks.** 42 unit tests run in CI (`python -m unittest discover -s tests -v`), including [12 adversarial checks](tests/test_edge_cases.py) for confused-deputy OBO replay, RS256/HS256 algorithm confusion, audit-chain tampering, SQL/LIKE filter smuggling, and mid-call Vault lease revocation, plus [approval, replay, and chain checks](tests/test_approval_chain.py). Summary: [Adversarial checks](docs/SECURITY_OVERVIEW.md#adversarial-checks).
-- **Explicit limits.** If a revoke fails or the process is killed between mint and revoke, the Vault role lives until its two-minute TTL. Lab defaults (`conf/demo/`, Vault `root`, HMAC, sqlite OpenFGA) are laptop stand-ins. Full detail: [Limits](#limits).
+The person arrives as a token from the IdP. The agent exchanges that token and its own workload token, then calls the MCP tools. Each decision is one signed line in the audit file. The two fittings for that path are in [Contracts](docs/CONTRACTS.md): the person's token, and the audit line. [Syndic in five minutes](docs/SECURITY_OVERVIEW.md) says what you can check yourself, and what the checks do not show.
 
 ## Enterprise
 
@@ -104,6 +111,13 @@ The product, who it is for, and what ships in the image are in [Product](docs/PR
 The product is one image and two processes. The default command is the gateway, on port 9090. The configuration service is the same image with the command `publish`, on port 8789. Its Rules tab is where a controller submits the file and an auditor publishes it. That screen is not inside the gateway process. Ask, Record, and Decisions are the demo page (`demo`), and that page stays in the image so the questions can be shown. A customer's agent takes those calls. Vault, SPIRE, OpenFGA, and Postgres are not in the image. The variable names are in `conf/gateway.env.example`. `conf/demo/` is the laptop, and compose loads it. `conf/real/` is the same files for the services you already run. What is open is in [Product](docs/PRODUCT.md#open-source-and-commercial).
 
 The lab runs that image four times. `syndic-gateway-1` is `gateway`, uid 1003, on port 9090 inside the lab and not published on the host. `syndic-planner-1` is `planner`, uid 1004, on port 8786 inside the lab. `syndic-publish-1` is `publish`, as root, at http://127.0.0.1:8789. `syndic-web-1` is `demo`, uid 1001, at http://127.0.0.1:8787. Ask, Record, Decisions, and Policy are tabs on that page. Policy is forwarded to the publish process. SPIRE names the process from the uid, so the lab screen is the AP agent, the planner container is `planner-agent`, and the gateway container is `pay-gateway`. The policy process is not named. The lab screen stays the demo of the AP agent. A customer's agent takes its calls, and the Rules process stays.
+
+```bash
+docker pull ghcr.io/marifort/syndic:1.3
+docker tag ghcr.io/marifort/syndic:1.3 syndic
+```
+
+The lab can also build the same image from this repository:
 
 ```bash
 docker build -t syndic .
