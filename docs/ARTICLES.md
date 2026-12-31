@@ -1,8 +1,8 @@
 # Articles
 
-Twelve drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
+Fourteen drafts for LinkedIn. Each section is one article: copy from the title through the repository link. Above each title is the cover. Upload that picture as the article header. LinkedIn does not render Mermaid. The paste-ready copy, the exported figures, and the steps for placing a figure in the middle of the text are in [Publishing](./linkedin/PUBLISHING.md). The words in a figure name the product that does each step.
 
-The main article is the map. A reader can share it with no setup. The eleven that follow do not retell it. Each one opens on the piece the main article only names.
+The main article is the map. A reader can share it with no setup. The thirteen that follow do not retell it. Each one opens on the piece the main article only names.
 
 | Order | Article | What it adds |
 |-------|---------|----------------|
@@ -18,6 +18,8 @@ The main article is the map. A reader can share it with no setup. The eleven tha
 | Ninth | [One call on the Ask screen: thirty-nine hops from the question to the sentence](#hops) | How to read the lab sequence: eight lanes, green allowed, red refused, and the six stages of one payable invoice |
 | Tenth | [Where the sequence stops: Bob, the closed payroll memo, and the auditor's file](#stops) | The same screen on a refusal, a decline, and a planner chain, and why the auditor still opens the signed file |
 | Eleventh | [One write on the Record screen: thirty hops from the prompt to the inserted row](#record-hops) | How to read the Record sequence: the wait at hop 19, Approve, Deny, and Replay |
+| Twelfth | [Binding the exchanged token: DPoP on POST /mcp](#binding) | Why a stolen pair of two-minute tokens can still replay a read, and what the lab DPoP example adds |
+| Thirteenth | [Binding the person on a write: a step-up stamp before Approve](#step-up) | RFC 9470 step-up, why Approve from the same agent is not a person-proof, the lab stamp, and the Entra or Okta token that replaces it |
 
 The specification is [Product](./PRODUCT.md). The call itself is [Plain English](./PLAIN_ENGLISH.md). The questions are [Use cases](./USE_CASES.md).
 
@@ -729,5 +731,120 @@ The auditor still keeps the signed file. On the same laptop run, the pending cal
 Here is what the sequence does not prove. The screen is the lab demo. A customer's agent takes those calls and does not have to draw hops. The lab person token is HMAC. The person menu is not a login. The approval is a second call from the same agent program. The gateway still cannot tell a person's click from the agent program sending that id on its own. [The agent proposes, a person approves](#approve) is that limit. [Syndic in five minutes](./SECURITY_OVERVIEW.md#what-the-checks-do-not-show) is the reviewer list.
 
 For a reader who wants the short version: record one invoice, read the wait at hop 19, Approve and watch Vault appear, then Deny or Replay and watch the write stop. The hops teach the write. The file is the record.
+
+https://github.com/marifort/syndic
+
+<a id="binding"></a>
+
+Cover: [header-binding.jpg](./headers/header-binding.jpg)
+
+## Binding the exchanged token: DPoP on POST /mcp
+
+This follows [where the sequence stops](#stops). That article names the two-minute bearer tokens among what the lab does not prove. [The hop article](#hops) is the Ask sequence. This article is the next control on a read: the exchanged token is bound to a key the caller holds, so a stolen string is not enough.
+
+DPoP is Demonstrating Proof-of-Possession, RFC 9449. A bearer token is a string: whoever holds `Authorization: Bearer` and a matching workload JWT can call `POST /mcp` until the two minutes expire. DPoP binds that token to a key pair. The caller keeps the private key. At token exchange, and again on each tool call, the caller sends a short signed proof in the `DPoP` header. The proof names the HTTP method, the URL, the time, and a fresh id. On a tool call it also carries `ath`, the hash of the access token. The gateway checks the signature, then checks that the proof key is the key named in the token as `cnf.jkt`. The token type on the wire is `DPoP`, and the call uses `Authorization: DPoP`. A copied token without that private key does not open the door.
+
+The default lab leaves that binding off. `./scripts/bootstrap.sh` and `./scripts/review/all.sh` do not turn it on. The proof is a separate run on the same stack: `./examples/dpop-mcp/run.sh`. On 28 Dec 2026 this laptop ran that script after the lab was up.
+
+```mermaid
+sequenceDiagram
+    participant Thief
+    participant Gateway
+    Note over Thief,Gateway: Default lab. Stolen on-behalf-of token and workload JWT
+    Thief->>Gateway: POST /mcp with Bearer and X-Workload-SVID
+    Gateway->>Gateway: act matches the workload. The read lives until expiry
+```
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    Agent->>Agent: Generate a DPoP key pair. The private key stays with the caller
+    Agent->>Gateway: POST /oauth/token with a DPoP proof
+    Gateway->>Gateway: Verify the proof. Issue the token with cnf.jkt
+    Agent->>Gateway: POST /mcp with Authorization DPoP and a fresh proof
+    Gateway->>Gateway: Check htm, htu, ath, and that the proof key matches cnf.jkt
+```
+
+The first picture is the lab as it ships. The gateway already refuses a bare person token at the tools. It requires the exchanged token and a fresh workload JWT whose subject matches `act`. That stops one program from replaying another program's token. It does not stop someone who stole both strings from repeating a read until the two minutes expire.
+
+The second picture is the example. The client makes an RSA key. At token exchange it sends a DPoP proof for `POST /oauth/token`. The gateway writes the key thumbprint into `cnf.jkt` and returns token type `DPoP`. The later `match_invoice` call sends `Authorization: DPoP` and a new proof whose `ath` is the hash of that token. The gateway checks the method, the URL, the hash, and that the proof key is the same key named in the token. Alice's Northwind 9800 question still returns `Pay invoice 4411`.
+
+The same script then tries two refusals. An exchange with no DPoP proof is refused. A bound token presented with a proof from a different key is refused, because the thumbprint does not match `cnf.jkt`. The workload JWT is still required. DPoP sits beside that check.
+
+Here is what the example does not prove. Entra and Okta did not issue these DPoP-bound tokens. The default compose file leaves the binding off. If malware sits inside the agent process, it can still use the private key that process holds. Binding shrinks the replay of a stolen token string. Workload identity stays. A write still waits for Approve.
+
+For a reader who wants the short version: the lab read is two bearer strings with a two-minute life. The example adds a key. The stolen strings without that key do not open `POST /mcp`.
+
+https://github.com/marifort/syndic
+
+<a id="step-up"></a>
+
+Cover: [header-step-up.jpg](./headers/header-step-up.jpg)
+
+## Binding the person on a write: a step-up stamp before Approve
+
+This follows [the DPoP article](#binding) on a read and [the Record hops](#record-hops) on a write. [The agent proposes, a person approves](#approve) is the product limit: Approve is still a second call from the same agent program. The gateway binds the person, the actor, the tool, the field digest, and the write-token id. It does not yet take a fresh proof from the identity provider that the person stepped up.
+
+Step-up here is RFC 9470, the OAuth 2.0 Step Up Authentication Challenge Protocol. A login token says the person signed in. A write can ask for a stronger or fresher proof of that same person. The resource answers HTTP 401 with `insufficient_user_authentication`, and it names the authentication context it needs (`acr_values`) and how recent that authentication must be (`max_age`). The client sends the person back to the identity provider. After that check, the new token carries `acr`, the authentication context, and `amr`, the methods used. RFC 8176 names those method values, including `mfa`. The resource accepts the call only when that proof is present. CIBA is a different flow: the client asks the identity provider to reach the person on another device. This article is the challenge on the write itself.
+
+The default lab leaves that stamp off. The proof is `./examples/step-up-record/run.sh`. On 28 Dec 2026 this laptop ran that script on the same stack.
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    Agent->>Gateway: record_invoice with approval_id, from the same program
+    Gateway->>Gateway: take_approval. No separate identity-provider proof
+    Note over Agent,Gateway: The product today binds the fields. It does not bind a fresh person proof
+```
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    participant Stamp as Lab stamp
+    participant Vault
+    Agent->>Gateway: record_invoice with no approval_id
+    Gateway-->>Agent: pending, approval_id, the same fields
+    Agent->>Stamp: person and approval_id
+    Stamp-->>Agent: short-lived stamp naming that person and that approval
+    Agent->>Gateway: record_invoice with approval_id and the stamp
+    Gateway->>Gateway: Check the stamp, then take_approval
+    Gateway->>Vault: INSERT, then revoke the role
+```
+
+The first picture is Record as it ships. The write waits. Approve sends the approval id back on the same agent path. The fields are bound. The click is not a second identity-provider event.
+
+The second picture is the example. The first `record_invoice` still returns pending. A small lab stamp then signs a short-lived token that names Alice and that approval id, with `acr` `step-up` and `amr` containing `mfa`. Those are the two claims RFC 9470 expects on the later token. The approving call has to carry that stamp. The gateway checks the person and the approval id, then takes the approval, mints the Vault role, inserts the row, and revokes the role.
+
+The same script then tries three refusals. Approve with no stamp is refused. A stamp that names Bob is refused. A stamp for a different approval id is refused. The write token is still single use.
+
+In production the lab stamp is gone. Entra or Okta issues the proof. On Approve the gateway is the RFC 9470 resource. If Alice's current access token is only the earlier login, the gateway returns HTTP 401 with `insufficient_user_authentication`, the `acr_values` it needs, and `max_age`. The Ask screen sends Alice to the identity provider. She completes the challenge there: Entra Conditional Access, or an Okta authentication policy, with MFA. The provider issues a new access token signed with its own keys. That token names Alice and carries `acr`, `amr`, and `auth_time`. The gateway verifies the signature against the provider JWKS, the same check it already uses for the login token, and reads those claims. Approve then takes the pending approval, which is already bound to Alice, the program, the fields, and the write-token id. There is no `STEP_UP_SECRET` and no second stamp.
+
+```mermaid
+sequenceDiagram
+    participant Ask
+    participant Gateway
+    participant IdP as Entra or Okta
+    participant Alice
+    participant Vault
+    Ask->>Gateway: Approve with the current login token
+    Gateway-->>Ask: 401 insufficient_user_authentication, acr_values, max_age
+    Ask->>IdP: Send Alice back for step-up
+    Alice->>IdP: MFA
+    IdP-->>Ask: New access token with acr, amr, and auth_time
+    Ask->>Gateway: Approve with the new token
+    Gateway->>Gateway: Verify JWKS, acr, amr, and auth_time. take_approval
+    Gateway->>Vault: INSERT, then revoke the role
+```
+
+The third picture is production. The Ask screen retries Approve only after the identity provider has issued a new token. The gateway checks that token with the provider keys. Vault still mints the write role for one insert.
+
+The lab stamp copies `acr` and `amr` onto a separate HMAC token, and it also names the approval id, because the mock is a stand-in the agent can call. A production identity-provider token names the person and the authentication event. The approval id stays on the gateway's pending record.
+
+Here is what the example does not prove. The stamp is a lab stand-in with a shared secret. The agent can ask the stand-in for a stamp. No person sat at a second device. Entra Conditional Access did not challenge Alice. The gateway also skips the RFC 9470 challenge: it does not return `insufficient_user_authentication`, and it does not send the client back to the identity provider. The lab only shows the hook: Approve waits for a fresh person proof before Vault mints the write role.
+
+For a reader who wants the short version: Record still waits for Approve. The lab uses a stamp. Production uses a new Entra or Okta access token after Alice steps up. A missing proof, the wrong person, or a stale login does not write the row.
 
 https://github.com/marifort/syndic

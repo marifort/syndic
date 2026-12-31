@@ -13,12 +13,15 @@ from __future__ import annotations
 import html
 import json
 import re
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs" / "ARTICLES.md"
 OUT = Path(__file__).resolve().parent
 FIGURES = OUT / "figures"
+HEADERS_SRC = ROOT / "docs" / "headers"
+HEADERS_OUT = OUT / "headers"
 URLS_FILE = OUT / "urls.json"
 ARTICLES_ON_GITHUB = "https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md"
 
@@ -76,6 +79,8 @@ FIGURE_NAMES = {
         "record-hops-deny-open",
         "record-hops-deny-hops",
     ],
+    "binding": ["binding-bearer", "binding-dpop"],
+    "step-up": ["step-up-today", "step-up-next", "step-up-prod"],
 }
 
 FIGURE_ALT = {
@@ -242,6 +247,21 @@ FIGURE_ALT = {
     "record-hops-deny-hops": (
         "The end of the Deny sequence. Hop 27 is red. The note says Deny writes nothing. Vault is not called."
     ),
+    "binding-bearer": (
+        "Bearer on-behalf-of token and workload JWT on POST /mcp. A stolen pair can replay a read until expiry."
+    ),
+    "binding-dpop": (
+        "DPoP proof at token exchange and on each MCP call. The proof key has to match cnf.jkt."
+    ),
+    "step-up-today": (
+        "Record pending at the gateway. Approve arrives on the same agent MCP path without a fresh person proof."
+    ),
+    "step-up-next": (
+        "A lab stamp binds the person and the approval id before Vault mints the write role."
+    ),
+    "step-up-prod": (
+        "Production Approve. The gateway challenges with RFC 9470. Entra or Okta issues a new access token after MFA. The gateway verifies that token, then Vault writes the row."
+    ),
 }
 
 ARTICLE_RE = re.compile(
@@ -396,6 +416,18 @@ def blocks(body: str):
             yield ("image", image.group(2))
             i += 1
             continue
+        if line.startswith("```") and not line.startswith("```mermaid"):
+            i += 1
+            buf = []
+            while i < len(lines) and not lines[i].startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            if i < len(lines):
+                i += 1
+            text = " ".join(part.strip() for part in buf if part.strip())
+            if text:
+                yield ("p", text)
+            continue
         if line.startswith("```mermaid"):
             i += 1
             buf: list[str] = []
@@ -482,6 +514,7 @@ def main() -> None:
         raise SystemExit("Article ids do not match FIGURE_NAMES. Check docs/ARTICLES.md.")
 
     FIGURES.mkdir(parents=True, exist_ok=True)
+    HEADERS_OUT.mkdir(parents=True, exist_ok=True)
     index_items = []
 
     for match in found:
@@ -489,6 +522,10 @@ def main() -> None:
         title = match.group("title").strip()
         cover = match.group("cover")
         names = FIGURE_NAMES[article_id]
+        cover_src = HEADERS_SRC / cover
+        if not cover_src.is_file():
+            raise SystemExit(f"missing cover docs/headers/{cover}")
+        shutil.copy2(cover_src, HEADERS_OUT / cover)
         parts = ['<article id="article">']
         figure_index = 0
         for kind, payload in blocks(match.group("body")):
@@ -543,7 +580,7 @@ def main() -> None:
   <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
   <p>Pictures: {html.escape(figure_list)}</p>
   <figure class="cover">
-    <img src="../headers/{html.escape(cover)}" alt="">
+    <img src="headers/{html.escape(cover)}" alt="">
     <figcaption>Cover. This is the banner above the title.</figcaption>
   </figure>
   <button type="button" onclick="selectArticle()">Select article text</button>
@@ -562,7 +599,10 @@ def main() -> None:
             "</li>"
         )
     follow = len(index_items) - 1
-    follow_word = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"][follow - 1]
+    follow_words = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+    ]
+    follow_word = follow_words[follow - 1] if 0 < follow <= len(follow_words) else str(follow)
     index_banner = f"""<section class="banner">
   <h1>LinkedIn articles</h1>
   <p>Open an article, select its text, and paste it into LinkedIn. The steps for placing a diagram in the middle of the text are in <a href="PUBLISHING.md">PUBLISHING.md</a>.</p>

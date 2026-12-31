@@ -72,20 +72,24 @@ def issue_obo(
     ttl: int = 120,
     prior_act: dict | None = None,
     jti: str | None = None,
+    dpop_jkt: str | None = None,
 ) -> str:
     now = int(time.time())
+    body: dict = {
+        "sub": subject,
+        "act": nest_act(actor, prior_act),
+        "groups": groups,
+        "aud": audience,
+        "idtyp": USER,
+        "grant": OBO,
+        "jti": jti or uuid.uuid4().hex,
+        "iat": now,
+        "exp": now + ttl,
+    }
+    if dpop_jkt:
+        body["cnf"] = {"jkt": dpop_jkt}
     return jwt.encode(
-        {
-            "sub": subject,
-            "act": nest_act(actor, prior_act),
-            "groups": groups,
-            "aud": audience,
-            "idtyp": USER,
-            "grant": OBO,
-            "jti": jti or uuid.uuid4().hex,
-            "iat": now,
-            "exp": now + ttl,
-        },
+        body,
         private_key,
         algorithm=OBO_ALG,
         headers={"kid": OBO_KID},

@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant Thief
+    participant Gateway
+    Note over Thief,Gateway: Default lab. Stolen on-behalf-of token and workload JWT
+    Thief->>Gateway: POST /mcp with Bearer and X-Workload-SVID
+    Gateway->>Gateway: act matches the workload. The read lives until expiry

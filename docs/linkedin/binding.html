@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Binding the exchanged token: DPoP on POST /mcp</title>
+  <style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 2rem 1.25rem 4rem;
+  color: #1c2430;
+  background: #fff;
+  font: 1.125rem/1.55 Georgia, "Iowan Old Style", Palatino, serif;
+}
+.banner {
+  margin: 0 0 2rem;
+  padding: 1rem 1.1rem;
+  background: #f7f4ee;
+  border: 1px solid #e4dccb;
+  font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.banner h1, .banner h2 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.banner h1 { margin: 0 0 0.6rem; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+.banner p { margin: 0.45rem 0; }
+.banner button {
+  margin-top: 0.4rem;
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  background: #1e3a5f;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cover { margin: 0.8rem 0 0; }
+.cover img { display: block; width: 100%; height: auto; }
+.cover figcaption { margin-top: 0.35rem; font-size: 0.85rem; color: #3d4a5c; }
+article p { margin: 0 0 1rem; }
+article ul, article ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+article li { margin: 0.25rem 0; }
+article a { color: #1e3a5f; }
+figure.diagram { margin: 0 0 1.25rem; }
+figure.diagram .marker {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  background: #fff6d8;
+  border: 1px dashed #a6842a;
+  font: 0.95rem/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+figure.diagram img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.45rem;
+  background: #fff;
+}
+.nav { font: 0.95rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.nav a { color: #1e3a5f; }
+.nav li { margin: 0.35rem 0; }
+</style>
+</head>
+<body>
+<section class="banner">
+  <h1>Binding the exchanged token: DPoP on POST /mcp</h1>
+  <p>Do not paste this box. Paste the title into LinkedIn's Title field. Click Select article text, copy, and paste into Write here.</p>
+  <p>Cover, uploaded above the title, not into the body: <code>docs/headers/header-binding.jpg</code></p>
+  <p>Each yellow line is where a picture goes. LinkedIn drops the picture on paste. Delete the yellow line, leave the cursor on that empty line, then use the Media icon to upload the named file. The picture sits between the paragraph above it and the paragraph below it.</p>
+  <p>Pictures: figures/binding-bearer.png, figures/binding-dpop.png</p>
+  <figure class="cover">
+    <img src="headers/header-binding.jpg" alt="">
+    <figcaption>Cover. This is the banner above the title.</figcaption>
+  </figure>
+  <button type="button" onclick="selectArticle()">Select article text</button>
+</section>
+<article id="article">
+<p>This follows <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#stops">where the sequence stops</a>. That article names the two-minute bearer tokens among what the lab does not prove. <a href="https://github.com/marifort/syndic/blob/main/docs/ARTICLES.md#hops">The hop article</a> is the Ask sequence. This article is the next control on a read: the exchanged token is bound to a key the caller holds, so a stolen string is not enough.</p>
+<p>DPoP is Demonstrating Proof-of-Possession, RFC 9449. A bearer token is a string: whoever holds Authorization: Bearer and a matching workload JWT can call POST /mcp until the two minutes expire. DPoP binds that token to a key pair. The caller keeps the private key. At token exchange, and again on each tool call, the caller sends a short signed proof in the DPoP header. The proof names the HTTP method, the URL, the time, and a fresh id. On a tool call it also carries ath, the hash of the access token. The gateway checks the signature, then checks that the proof key is the key named in the token as cnf.jkt. The token type on the wire is DPoP, and the call uses Authorization: DPoP. A copied token without that private key does not open the door.</p>
+<p>The default lab leaves that binding off. ./scripts/bootstrap.sh and ./scripts/review/all.sh do not turn it on. The proof is a separate run on the same stack: ./examples/dpop-mcp/run.sh. On 28 Dec 2026 this laptop ran that script after the lab was up.</p>
+<figure class="diagram"><p class="marker">Insert image: binding-bearer.png</p><img src="figures/binding-bearer.png" alt="Bearer on-behalf-of token and workload JWT on POST /mcp. A stolen pair can replay a read until expiry."></figure>
+<figure class="diagram"><p class="marker">Insert image: binding-dpop.png</p><img src="figures/binding-dpop.png" alt="DPoP proof at token exchange and on each MCP call. The proof key has to match cnf.jkt."></figure>
+<p>The first picture is the lab as it ships. The gateway already refuses a bare person token at the tools. It requires the exchanged token and a fresh workload JWT whose subject matches act. That stops one program from replaying another program&#x27;s token. It does not stop someone who stole both strings from repeating a read until the two minutes expire.</p>
+<p>The second picture is the example. The client makes an RSA key. At token exchange it sends a DPoP proof for POST /oauth/token. The gateway writes the key thumbprint into cnf.jkt and returns token type DPoP. The later match_invoice call sends Authorization: DPoP and a new proof whose ath is the hash of that token. The gateway checks the method, the URL, the hash, and that the proof key is the same key named in the token. Alice&#x27;s Northwind 9800 question still returns Pay invoice 4411.</p>
+<p>The same script then tries two refusals. An exchange with no DPoP proof is refused. A bound token presented with a proof from a different key is refused, because the thumbprint does not match cnf.jkt. The workload JWT is still required. DPoP sits beside that check.</p>
+<p>Here is what the example does not prove. Entra and Okta did not issue these DPoP-bound tokens. The default compose file leaves the binding off. If malware sits inside the agent process, it can still use the private key that process holds. Binding shrinks the replay of a stolen token string. Workload identity stays. A write still waits for Approve.</p>
+<p>For a reader who wants the short version: the lab read is two bearer strings with a two-minute life. The example adds a key. The stolen strings without that key do not open POST /mcp.</p>
+<p><a href="https://github.com/marifort/syndic">https://github.com/marifort/syndic</a></p>
+</article>
+<script>
+function selectArticle() {
+  const article = document.getElementById("article");
+  const range = document.createRange();
+  range.selectNodeContents(article);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+</script>
+</body>
+</html>

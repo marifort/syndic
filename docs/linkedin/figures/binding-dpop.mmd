@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    Agent->>Agent: Generate a DPoP key pair. The private key stays with the caller
+    Agent->>Gateway: POST /oauth/token with a DPoP proof
+    Gateway->>Gateway: Verify the proof. Issue the token with cnf.jkt
+    Agent->>Gateway: POST /mcp with Authorization DPoP and a fresh proof
+    Gateway->>Gateway: Check htm, htu, ath, and that the proof key matches cnf.jkt

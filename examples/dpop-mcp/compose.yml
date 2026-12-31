@@ -1,0 +1,7 @@
+# Overlay for the DPoP example. run.sh mounts the client into the web container.
+services:
+  web:
+    env_file:
+      - conf/demo/web.env
+    volumes:
+      - ./examples/dpop-mcp:/opt/example/dpop-mcp:ro

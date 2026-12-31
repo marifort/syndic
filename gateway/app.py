@@ -35,6 +35,8 @@ from gateway.product import snapshot
 from gateway.rules import evaluate, fill_template, load_rules, passages_for, read_rules, RuleLoadError
 from gateway.spiffe import fetch_svid, verify_caller
 from gateway.auditlog import append_signed, load_audit_key, public_audit_jwk
+from gateway.dpop import jwk_thumbprint, verify_dpop_proof
+from gateway.stepup import bind_step_up, verify_step_up
 from gateway.tokens import (
     TOKEN_EXCHANGE,
     JwksCache,
@@ -72,6 +74,12 @@ RESOURCE_AUDIENCE = os.environ.get("RESOURCE_AUDIENCE", "syndic")
 VAULT_AUDIENCE = os.environ.get("VAULT_AUDIENCE", "vault.syndic.example")
 GATEWAY_ID = os.environ.get("GATEWAY_SPIFFE_ID", f"spiffe://{TRUST_DOMAIN}/workload/pay-gateway")
 CANARY = "compensation figures"
+GATEWAY_HTTP_URL = os.environ.get("GATEWAY_HTTP_URL", "").strip().rstrip("/")
+
+
+def bind_dpop() -> bool:
+    return os.environ.get("BIND_DPOP", "").strip().lower() in {"1", "true", "yes", "required"}
+
 
 RULES = load_rules()
 _keys: dict[str, jwt.PyJWK] = {}
@@ -334,6 +342,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         print(f"{self.address_string()} {fmt % args}", flush=True)
 
+    def _http_url(self, path: str) -> str:
+        if GATEWAY_HTTP_URL:
+            return f"{GATEWAY_HTTP_URL}{path}"
+        host = self.headers.get("Host") or "127.0.0.1:9090"
+        return f"http://{host}{path}"
+
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
             self._send(200, {"status": "ok", "rules": sorted(rule["id"] for rule in RULES.values())})
@@ -450,7 +464,28 @@ class Handler(BaseHTTPRequestHandler):
             self._refuse_exchange(subject, actor, role, fga_reason, hops)
             return
         groups = [str(item) for item in claims.get("groups") or []]
-        token = issue_obo(subject, actor, groups, RESOURCE_AUDIENCE, _obo_private, prior_act=prior_act)
+        dpop_proof = self.headers.get("DPoP", "")
+        dpop_jkt = None
+        if dpop_proof.strip() or bind_dpop():
+            if not dpop_proof.strip():
+                hops.append(hop("dpop", subject, role, "dpop", requested, "deny", "DPoP proof is required", actor))
+                self._refuse_exchange(subject, actor, role, "DPoP proof is required", hops)
+                return
+            jwk, dpop_err = verify_dpop_proof(dpop_proof, "POST", self._http_url("/oauth/token"))
+            if dpop_err or jwk is None:
+                reason = dpop_err or "DPoP proof is invalid"
+                hops.append(hop("dpop", subject, role, "dpop", requested, "deny", reason, actor))
+                self._refuse_exchange(subject, actor, role, reason, hops)
+                return
+            dpop_jkt = jwk_thumbprint(jwk)
+            hops.append(hop(
+                "dpop", subject, role, "dpop", requested, "allow",
+                f"DPoP public key thumbprint {dpop_jkt[:16]}… bound on issue.", actor,
+            ))
+        token = issue_obo(
+            subject, actor, groups, RESOURCE_AUDIENCE, _obo_private,
+            prior_act=prior_act, dpop_jkt=dpop_jkt,
+        )
         hops.append(hop(
             "token", subject, role, "issue", RESOURCE_AUDIENCE, "allow",
             f"Two-minute on-behalf-of token. Subject {subject}. Actor {actor}. Audience {RESOURCE_AUDIENCE}.",
@@ -458,10 +493,11 @@ class Handler(BaseHTTPRequestHandler):
         ))
         chain = " -> ".join(reversed(actor_chain({"act": nest_preview(actor, prior_act)})))
         print(f"exchanged sub={subject} role={role} act={actor} chain={chain} aud={RESOURCE_AUDIENCE}", flush=True)
+        token_type = "DPoP" if dpop_jkt else "Bearer"
         self._send(200, {
             "access_token": token,
             "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
-            "token_type": "Bearer",
+            "token_type": token_type,
             "expires_in": 120,
             "hops": hops,
         })
@@ -527,12 +563,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def _tool_auth(self) -> tuple[dict | None, str | None, str | None]:
         header = self.headers.get("Authorization", "")
+        dpop_proof = self.headers.get("DPoP", "")
         workload = self.headers.get("X-Workload-SVID", "")
-        if not header.startswith("Bearer ") or not workload:
+        if not workload:
             return None, None, "on-behalf-of token and workload SVID are both required"
-        obo, obo_err = verify_obo(header.removeprefix("Bearer ").strip(), _obo_public, RESOURCE_AUDIENCE)
+        if header.startswith("DPoP "):
+            raw_token = header.removeprefix("DPoP ").strip()
+        elif header.startswith("Bearer "):
+            raw_token = header.removeprefix("Bearer ").strip()
+        else:
+            return None, None, "on-behalf-of token and workload SVID are both required"
+        obo, obo_err = verify_obo(raw_token, _obo_public, RESOURCE_AUDIENCE)
         if obo_err or obo is None:
             return None, None, obo_err or "not an on-behalf-of token"
+        cnf = obo.get("cnf") if isinstance(obo.get("cnf"), dict) else {}
+        jkt = str(cnf.get("jkt") or "")
+        if jkt or bind_dpop():
+            if not jkt:
+                return obo, None, "the exchanged token is not DPoP-bound"
+            if jkt and header.startswith("Bearer "):
+                return obo, None, "use Authorization: DPoP for a DPoP-bound token"
+            if not dpop_proof.strip():
+                return obo, None, "DPoP proof is required"
+            proof_jwk, dpop_err = verify_dpop_proof(dpop_proof, "POST", self._http_url("/mcp"), raw_token)
+            if dpop_err or proof_jwk is None:
+                return obo, None, dpop_err or "DPoP proof is invalid"
+            if jwk_thumbprint(proof_jwk) != jkt:
+                return obo, None, "DPoP proof key does not match the token"
+        elif header.startswith("DPoP "):
+            return obo, None, "the exchanged token is not DPoP-bound"
         actor, work_err = verify_actor(workload.strip())
         if work_err or not actor:
             return obo, actor, work_err or "invalid workload token"
@@ -818,6 +877,20 @@ class Handler(BaseHTTPRequestHandler):
             print(f"{write.tool} pending approval {pending['approval_id']}", flush=True)
             self._tool_ok(msg_id, body)
             return
+        if bind_step_up():
+            step_token = str(arguments.get("step_up_token") or "").strip()
+            step_err = verify_step_up(step_token, subject, approval_id)
+            if step_err:
+                hops.append(hop(
+                    "step-up", subject, role, "step-up", write.tool, "deny", step_err, actor,
+                ))
+                self._block(subject, actor, role, step_err, write.tool, hops)
+                self._tool_error(msg_id, step_err, hops=hops)
+                return
+            hops.append(hop(
+                "step-up", subject, role, "step-up", write.tool, "allow",
+                "Step-up token bound to this person and approval id.", actor,
+            ))
         approval_err = take_approval(approval_id, subject, actor, write.tool, values, jti)
         if approval_err:
             reused = write_seen(jti)

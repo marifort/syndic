@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    Agent->>Gateway: record_invoice with approval_id, from the same program
+    Gateway->>Gateway: take_approval. No separate identity-provider proof
+    Note over Agent,Gateway: The product today binds the fields. It does not bind a fresh person proof

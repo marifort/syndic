@@ -6,13 +6,13 @@ The cover is a different picture. It is the banner above the title. A diagram is
 
 Publish from a desktop browser. The article editor is not in the LinkedIn phone app.
 
-## The twelve articles
+## The fourteen articles
 
-Publish the main article first, then the eleven that follow. The ninth and the tenth are the January pair: one call on the Ask screen, then where that sequence stops and what the auditor keeps. The eleventh is the Record screen: the wait, Approve, Deny, and Replay.
+Publish the main article first, then the thirteen that follow. The twelfth and thirteenth are optional binding articles (DPoP and step-up). They describe `examples/dpop-mcp/` and `examples/step-up-record/`, which are not part of the default review script. The ninth and the tenth are the January pair: one call on the Ask screen, then where that sequence stops and what the auditor keeps. The eleventh is the Record screen: the wait, Approve, Deny, and Replay.
 
 ## Scheduled
 
-These four articles are scheduled on LinkedIn. After each one is up, put its URL in [urls.json](./urls.json).
+These six articles are scheduled on LinkedIn. After each one is up, put its URL in [urls.json](./urls.json). DPoP follows the stops article. Step-up follows DPoP and Record hops.
 
 | Date | Article |
 |---|---|
@@ -20,6 +20,8 @@ These four articles are scheduled on LinkedIn. After each one is up, put its URL
 | Monday 18 January 2027 | [hops.html](./hops.html) — One call on the Ask screen |
 | Thursday 21 January 2027 | [stops.html](./stops.html) — Where the sequence stops |
 | Monday 25 January 2027 | [record-hops.html](./record-hops.html) — One write on the Record screen |
+| Thursday 28 January 2027 | [binding.html](./binding.html) — Binding the exchanged token: DPoP on POST /mcp |
+| Monday 1 February 2027 | [step-up.html](./step-up.html) — Binding the person on a write: a step-up stamp before Approve |
 
 | Article | Paste this file | Cover, above the title | Diagrams, in the body |
 |---|---|---|---|
@@ -35,6 +37,8 @@ These four articles are scheduled on LinkedIn. After each one is up, put its URL
 | Ninth | [hops.html](./hops.html) | [header-hops.jpg](../headers/header-hops.jpg) | [hops-verdict.png](./figures/hops-verdict.png), [hops-read.png](./figures/hops-read.png), [hops-lanes.png](./figures/hops-lanes.png), [hops-payroll.png](./figures/hops-payroll.png), [hops-vault.png](./figures/hops-vault.png), [login-okta.png](./figures/login-okta.png), [login-entra.png](./figures/login-entra.png) |
 | Tenth | [stops.html](./stops.html) | [header-stops.jpg](../headers/header-stops.jpg) | [stops-walks.png](./figures/stops-walks.png), [stops-bob.png](./figures/stops-bob.png), [stops-bob-hops.png](./figures/stops-bob-hops.png), [stops-payroll.png](./figures/stops-payroll.png), [stops-payroll-hops.png](./figures/stops-payroll-hops.png), [stops-planner.png](./figures/stops-planner.png) |
 | Eleventh | [record-hops.html](./record-hops.html) | [header-record-hops.jpg](../headers/header-record-hops.jpg) | [record-hops-pending.png](./figures/record-hops-pending.png), [record-hops-walk.png](./figures/record-hops-walk.png), [record-hops-open.png](./figures/record-hops-open.png), [record-hops-wait.png](./figures/record-hops-wait.png), [record-hops-approve.png](./figures/record-hops-approve.png), [record-hops-recorded.png](./figures/record-hops-recorded.png), [record-hops-vault.png](./figures/record-hops-vault.png), [record-hops-replay-open.png](./figures/record-hops-replay-open.png), [record-hops-replay-hops.png](./figures/record-hops-replay-hops.png), [record-hops-deny.png](./figures/record-hops-deny.png), [record-hops-deny-open.png](./figures/record-hops-deny-open.png), [record-hops-deny-hops.png](./figures/record-hops-deny-hops.png) |
+| Twelfth | [binding.html](./binding.html) | [header-binding.jpg](../headers/header-binding.jpg) | [binding-bearer.png](./figures/binding-bearer.png), [binding-dpop.png](./figures/binding-dpop.png) |
+| Thirteenth | [step-up.html](./step-up.html) | [header-step-up.jpg](../headers/header-step-up.jpg) | [step-up-today.png](./figures/step-up-today.png), [step-up-next.png](./figures/step-up-next.png), [step-up-prod.png](./figures/step-up-prod.png) |
 
 The covers are 1280×720, which is the 16:9 shape LinkedIn crops to. LinkedIn's stated optimum is 1920×1080. These will not be cropped into a different shape.
 
@@ -58,7 +62,7 @@ After an article is published, put its LinkedIn URL in [urls.json](./urls.json) 
 
 The picture is inserted where the cursor is. Place the cursor first, then upload. If you upload before you place the cursor, the picture lands at the last place you clicked, often at the end.
 
-Do this once for every yellow line. The main article has three. The seventh and the eighth have two. The ninth has seven. The tenth has six. The eleventh has twelve. Each of the others has one.
+Do this once for every yellow line. The main article has three. The seventh, the eighth, and the twelfth have two. The ninth has seven. The tenth has six. The eleventh has twelve. The thirteenth has three. Each of the others has one.
 
 1. Click into the line that says `Insert image:` and the file name.
 2. Delete that whole line. The cursor stays on the empty line between the paragraph above and the paragraph below.

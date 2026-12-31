@@ -1,10 +1,15 @@
-<p align="center">
-  <a href="https://github.com/marifort">
-    <img src="web/marifort-company-badge.png" alt="Marifort" width="128" height="128" />
-  </a>
-</p>
-
 # Syndic
+
+The agent holds no long-lived database login. The gateway borrows one for that call, revokes it, and writes who asked.
+
+![Ask screen after Alice asks whether Northwind invoice 9800 can be paid. The headline is Pay invoice 4411, payable true.](docs/ask.png)
+
+```bash
+./scripts/bootstrap.sh
+./examples/zero-secret-mcp/run.sh
+```
+
+Docker, `jq`, and `python3`. This proof does not need Ollama. Stop with `./scripts/down.sh`.
 
 An agent that reads a ledger usually holds a database login that outlives the question. The access team cannot see who asked, which program called, or that the password was gone before the answer came back. The project stays in review.
 
@@ -44,15 +49,11 @@ The person arrives as a token from the IdP. The agent exchanges that token and i
 
 ## Run
 
-Docker, `jq`, and `python3` are required. Ollama on the host, with `qwen2.5:7b`, writes the explanation. The verdict still appears if the model is down. Port 8211 has to be free. The HMAC key in `conf/demo/`, the Vault root token `root`, and the Postgres password `payables-lab` are lab stands. A deployment leaves `IDP_JWT_SECRET` unset and points `VAULT_ADDR` at its own Vault.
+Docker, `jq`, and `python3` are required. The first run is the two commands at the top of this page. That proof names the filter itself and does not call a model. Port 8211 has to be free. The HMAC key in `conf/demo/`, the Vault root token `root`, and the Postgres password `payables-lab` are lab stands. A deployment leaves `IDP_JWT_SECRET` unset and points `VAULT_ADDR` at its own Vault.
 
-From this directory:
+Ollama on the host, with `qwen2.5:7b`, is optional. The Ask screen uses it to name the filter from a typed question and to write the explanation. If the model does not answer the sentence, the headline and `payable` still appear. If it does not answer the filter, the ledger is not opened. Bob's refusal never calls the model.
 
-```bash
-./scripts/bootstrap.sh
-```
-
-Open http://127.0.0.1:8787 (Ask/Record/Decisions) or http://127.0.0.1:8789 (Rules publish). Run the zero-secret proof with `./examples/zero-secret-mcp/run.sh`. Stop with `./scripts/down.sh`.
+Open http://127.0.0.1:8787 (Ask/Record/Decisions) or http://127.0.0.1:8789 (Rules publish). Stop with `./scripts/down.sh`.
 
 On 19 Dec 2026 this Mac ran `./scripts/down.sh` and then `./scripts/bootstrap.sh`. The images were already on disk. Bootstrap finished in 35 seconds. The lab screen answered `Pay invoice 4411`. A first clone that still has to pull the images was not timed. This page does not promise a first-run time.
 
@@ -121,7 +122,7 @@ A customer runs the gateway, and the policy process for the Rules tab, against t
 
 ## Examples
 
-[Zero-secret MCP](examples/zero-secret-mcp/README.md) runs the same question twice on top of the lab. First as an agent with a database login in its `.env`, then through the gateway, with a scan of the agent's container after each. The agent holds no long-lived credential for the target system. It needs the lab running, takes about two seconds, and exits 0 only if every scene ended the way it should. An optional scene lets a local model choose the tool. [Syndic in five minutes](docs/SECURITY_OVERVIEW.md) is the same story for the person who has to approve it, including what the checks do not show.
+[Zero-secret MCP](examples/zero-secret-mcp/README.md) runs the same question twice on top of the lab. First as an agent with a database login in its `.env`, then through the gateway, with a scan of the agent's container after each. The agent holds no long-lived credential for the target system. It needs the lab running, takes about two seconds, and exits 0 only if every scene ended the way it should. An optional scene lets a local model choose the tool. [DPoP binding](examples/dpop-mcp/README.md) and [step-up on write](examples/step-up-record/README.md) are optional proofs on the same stack. Default bootstrap leaves them off. The Ask and Record screens do not run those checks. The long account is [Plain English](docs/PLAIN_ENGLISH.md#optional-binding-dpop-on-a-read-and-a-step-up-stamp-on-a-write). [Syndic in five minutes](docs/SECURITY_OVERVIEW.md) is the same story for the person who has to approve it, including what the checks do not show.
 
 ```bash
 ./scripts/bootstrap.sh
@@ -163,7 +164,7 @@ docker compose exec -T postgres psql -U payables -d payables -c \
 | Ledger | Postgres. The connector file holds the SELECT. When that file has a write, it also holds the columns, the checks, and the INSERT the Record screen uses. The model does not write SQL |
 | Credential | Vault role `pay-gateway`, bound to `spiffe://syndic.example/workload/pay-gateway` |
 | Program | SPIRE. uid 1001 is the AP agent, uid 1003 is the gateway, uid 1002 is the notes bot, uid 1004 is the planner agent |
-| Explanation | `qwen2.5:7b` through Ollama. It sees tool results. It does not see the token or the workload JWT |
+| Explanation | Optional. `qwen2.5:7b` through Ollama names the Ask filter and writes the sentence. It sees tool results. It does not see the token or the workload JWT. The zero-secret proof does not call it |
 | Build and start | `scripts/bootstrap.sh`. It builds the image, joins SPIRE, applies `db/migrations` with dbmate, and runs the two setup scripts |
 | New model | `scripts/add_model.sh` writes the migration, the Vault role, and the connector, then stops. `scripts/demo/add_all.sh` adds a vehicle, a warehouse, and a contract, including the tuples and a name-present rule. [Demo entities](docs/NEW_MODEL.md#demo-entities) is that walk. [Vehicle, step by step](docs/NEW_MODEL.md#vehicle-step-by-step) is the vehicle by hand. The Connectors tab edits the connector file |
 | Ledger migrations | `scripts/migrate.sh` runs dbmate 2.26.0 against `db/migrations` |

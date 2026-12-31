@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    participant Stamp as Lab stamp
+    participant Vault
+    Agent->>Gateway: record_invoice with no approval_id
+    Gateway-->>Agent: pending, approval_id, the same fields
+    Agent->>Stamp: person and approval_id
+    Stamp-->>Agent: short-lived stamp naming that person and that approval
+    Agent->>Gateway: record_invoice with approval_id and the stamp
+    Gateway->>Gateway: Check the stamp, then take_approval
+    Gateway->>Vault: INSERT, then revoke the role

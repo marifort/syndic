@@ -198,6 +198,47 @@ After bootstrap, one script runs the same question two ways. It starts three sma
 
 The example does not change the lab. It adds `examples/zero-secret-mcp/compose.yml` on top of the root compose file and removes its own containers when it ends. What a scan can and cannot show is in that README, under "What this does not prove".
 
+## DPoP binding example
+
+Default bootstrap leaves this off. The Ask screen does not send a DPoP proof. After bootstrap:
+
+```bash
+./examples/dpop-mcp/run.sh
+```
+
+The script turns on `BIND_DPOP=1` for the gateway, mounts the client into the web container, and runs three calls. **Expect:** `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. The script then restores `conf/demo/gateway.env` and restarts the gateway. The Ask screen is a bearer call again. The long account is [Plain English](./PLAIN_ENGLISH.md#optional-binding-dpop-on-a-read-and-a-step-up-stamp-on-a-write). This example is not part of `./scripts/review/all.sh`.
+
+## Step-up on a write
+
+Default bootstrap leaves this off. The Record screen does not send a step-up stamp. After bootstrap:
+
+```bash
+./examples/step-up-record/run.sh
+```
+
+The script turns on `BIND_STEP_UP=1`, starts `syndic-mock-stepup-1` for the duration of the run, and records one invoice with the stamp. **Expect:** `RESULT allow invoice recorded with step-up`, then `RESULT refused approve without step-up ok`, then `RESULT refused step-up for another person or approval ok`, then `PASS`.
+
+`syndic-mock-stepup-1` is not in `docker compose ps` after that `PASS`. The script removes it when it restores the lab. The mock is not a default service. It exists only while this example is running. The Record screen still approves without a stamp. The long account is [Plain English](./PLAIN_ENGLISH.md#optional-binding-dpop-on-a-read-and-a-step-up-stamp-on-a-write). This example is not part of `./scripts/review/all.sh`.
+
+## Trace of the DPoP and step-up examples
+
+The `RESULT` lines are the script. The lasting record is `.state/audit.jsonl`. Ask, Record, and Decisions do not list these calls. The long account, including the six lines from 28 Dec 2026, is [Plain English](./PLAIN_ENGLISH.md#where-the-trace-is-besides-the-scripts).
+
+```bash
+python3 - <<'PY'
+import json
+from pathlib import Path
+for i, line in enumerate(Path(".state/audit.jsonl").read_text().splitlines(), 1):
+    rec = json.loads(line)
+    hops = [h.get("hop") for h in rec.get("hops") or []]
+    blob = json.dumps(rec).lower()
+    if "dpop" in blob or "step-up" in blob or "dpop" in hops or "step-up" in hops:
+        print(i, rec.get("tool"), rec.get("decision"), rec.get("reason") or rec.get("authorization"), hops)
+PY
+```
+
+**Expect after both examples:** a `console` block `DPoP proof is required` with hop `dpop`, a block `DPoP proof key does not match the token`, a `record_invoice` allow whose hops include `step-up`, then blocks `step-up token is required`, `step-up token does not name this person`, and `step-up token does not bind this approval`. The successful DPoP `match_invoice` allow sits just before the first DPoP refusal and has no `dpop` hop. Bootstrap starts a new audit file, so the line numbers change.
+
 ## Check
 
 Run this inside the gateway container. That process is uid 1003, so SPIRE names it `pay-gateway`, which is the identity Vault logs in.

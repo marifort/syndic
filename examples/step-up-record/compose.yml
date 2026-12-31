@@ -1,0 +1,24 @@
+services:
+  mock-stepup:
+    image: syndic
+    user: "1001:1001"
+    entrypoint: ["python3"]
+    command: ["/opt/example/step-up-record/mock_stepup.py"]
+    environment:
+      STEP_UP_SECRET: lab-step-up-secret
+      STEP_UP_PORT: "8791"
+    healthcheck:
+      disable: true
+    volumes:
+      - ./examples/step-up-record:/opt/example/step-up-record:ro
+
+  web:
+    env_file:
+      - conf/demo/web.env
+    volumes:
+      - ./examples/step-up-record:/opt/example/step-up-record:ro
+    environment:
+      STEP_UP_URL: http://mock-stepup:8791/step-up
+    depends_on:
+      mock-stepup:
+        condition: service_started

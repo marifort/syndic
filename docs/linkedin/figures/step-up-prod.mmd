@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Ask
+    participant Gateway
+    participant IdP as Entra or Okta
+    participant Alice
+    participant Vault
+    Ask->>Gateway: Approve with the current login token
+    Gateway-->>Ask: 401 insufficient_user_authentication, acr_values, max_age
+    Ask->>IdP: Send Alice back for step-up
+    Alice->>IdP: MFA
+    IdP-->>Ask: New access token with acr, amr, and auth_time
+    Ask->>Gateway: Approve with the new token
+    Gateway->>Gateway: Verify JWKS, acr, amr, and auth_time. take_approval
+    Gateway->>Vault: INSERT, then revoke the role

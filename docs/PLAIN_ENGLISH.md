@@ -791,6 +791,8 @@ Two directories fill that list in.
 
 The match role names are not environment variables. `ap-invoice-match` and `ap-receipt-match` live on the connectors. Changing the YAML does not point a rule at a different Vault role. The connector does.
 
+`RESOURCE_AUDIENCE` is written twice on the laptop. `conf/demo/web.env` is loaded by the Ask agent, which requests that audience at `POST /oauth/token`. `conf/demo/gateway.env` is loaded by the gateway, which issues the exchanged token with that audience and later requires it at `POST /mcp`. The two files carry the same value. The gateway does not read `web.env`.
+
 `install` also reads `FGA_MODEL_PATH` and `FGA_ENV_FILE`. Unset, the model path is `model/authorization-model.json` beside the application, and the env file is `.state/fga.env`. `install` reads `policy/tuples.yaml`. It does not read `policy/users.yaml`.
 
 The lab screen also reads `GATEWAY_URL` (default `http://gateway:9090`), `OLLAMA_URL` (default `http://host.docker.internal:11434`), `OLLAMA_CHAT_MODEL` (default `qwen2.5:7b`), `IDP_JWT_SECRET`, and `VAULT_RECORD_ROLE` (default `ap-invoice-record`). It writes its own copy of each question to `DECISIONS_PATH`, default `/opt/app/state/decisions.jsonl`. It reads the user file from `POLICY_DIR`.
@@ -812,3 +814,91 @@ The audit file is signed JSON lines. Each line holds a hash of the line before i
 Ask, Record, and Decisions share one process. Decisions always exchanges as `auditor`, group `access`. Record always records as Alice. A person added on the Users tab is offered on Ask. Record still posts as Alice.
 
 An authorization-model change staged for the next install is not the model the running gateway evaluates. The gateway keeps sending the model id it was created with.
+
+## Optional binding: DPoP on a read, and a step-up stamp on a write
+
+The default lab leaves both of these off. `./scripts/bootstrap.sh` and `./scripts/review/all.sh` do not turn them on. Ask and Record keep the path this page already described: a two-minute bearer token, a fresh workload JWT, and Approve as a second call from the same agent. The hop list under a question or a write does not grow a new step. The two proofs are separate scripts on the same stack. Each script turns its flag on, runs the checks, then puts `conf/demo/gateway.env` back and restarts the gateway on the default path.
+
+The commands are in [Demo](./DEMO.md#dpop-binding-example) and [Demo](./DEMO.md#step-up-on-a-write). The short READMEs are [DPoP binding](../examples/dpop-mcp/README.md) and [step-up on write](../examples/step-up-record/README.md).
+
+### Why a bearer token is not enough
+
+A bearer token is a string. Whoever holds `Authorization: Bearer` and a matching workload JWT can call `POST /mcp` until the two minutes expire. The gateway already refuses a bare person token at the tools. It requires the exchanged token and a workload JWT whose subject matches `act`. That stops one program from replaying another program's token. It does not stop someone who stole both strings from repeating a read until those two minutes run out.
+
+DPoP is Demonstrating Proof-of-Possession, RFC 9449. It binds that exchanged token to a key pair. The caller keeps the private key. At token exchange, and again on each tool call, the caller sends a short signed proof in the `DPoP` header. The proof names the HTTP method, the URL, the time, and a fresh id. On a tool call it also carries `ath`, the hash of the access token. The gateway checks the signature, then checks that the proof key is the key named in the token as `cnf.jkt`. The token type on the wire is `DPoP`, and the call uses `Authorization: DPoP`. A copied token without that private key does not open the door.
+
+### What the DPoP example does
+
+Start the lab, then run `./examples/dpop-mcp/run.sh`. The script writes `BIND_DPOP=1` and `GATEWAY_HTTP_URL=http://gateway:9090` into `conf/demo/gateway.env`, mounts `examples/dpop-mcp` into the web container, and restarts the gateway and the web process. The web container runs the client with the AP agent's SPIFFE JWT. The Ask screen is not the caller.
+
+The client makes an RSA key. At `POST /oauth/token` it sends a DPoP proof for that method and that URL. The gateway writes the key thumbprint into `cnf.jkt` and returns token type `DPoP`. The later `match_invoice` call sends `Authorization: DPoP`, a new proof whose `ath` is the hash of that token, and the usual `X-Workload-SVID`. The gateway checks the method, the URL, the hash, the unused proof id, and that the proof key is the same key named in the token. Alice's Northwind 9800 question still returns `Pay invoice 4411`.
+
+The same script then tries two refusals. An exchange with no DPoP proof is refused. A bound token presented with a proof from a different key is refused, because the thumbprint does not match `cnf.jkt`. The workload JWT is still required.
+
+A pass prints `RESULT allow Pay invoice 4411 DPoP bound`, then `RESULT refused exchange without DPoP ok`, then `RESULT refused mcp with a different DPoP key ok`, then `PASS`. That terminal output is the pass or fail of the script. The lasting record is the audit file, described below. The Ask screen will not show it. After `PASS`, the script restores the previous `gateway.env` and restarts the gateway. The next Ask is a bearer call again.
+
+This example does not prove that Entra or Okta issued a DPoP-bound token. If malware sits inside the agent process, it can still use the private key that process holds. Binding shrinks the replay of a stolen token string. Workload identity stays. A write still waits for Approve.
+
+### Why Approve is not yet a person proof
+
+A write waits. The first `record_invoice` returns pending. Approve sends the approval id back on the same agent path. The gateway binds the person, the actor, the tool, the field digest, and the write-token id. It does not yet take a fresh proof from the identity provider that the person stepped up. The click is not a second identity-provider event.
+
+RFC 9470 is the OAuth 2.0 Step Up Authentication Challenge Protocol. A login token says the person signed in. A write can ask for a stronger or fresher proof of that same person. The resource answers HTTP 401 with `insufficient_user_authentication`, and it names the authentication context it needs (`acr_values`) and how recent that authentication must be (`max_age`). The client sends the person back to the identity provider. After that check, the new token carries `acr`, the authentication context, `amr`, the methods used, and `auth_time`. RFC 8176 names those method values, including `mfa`. The resource accepts the call only when that proof is present. CIBA is a different flow: the client asks the identity provider to reach the person on another device.
+
+In production the lab stamp is gone. Entra or Okta issues the proof. On Approve the gateway is the RFC 9470 resource. If Alice's current access token is only the earlier login, the gateway returns that 401. The Ask screen sends Alice to the identity provider. She completes MFA there. The provider issues a new access token signed with its own keys. The gateway verifies the signature against the provider JWKS, the same check it already uses for the login token, and reads `acr`, `amr`, and `auth_time`. The pending approval stays bound to Alice, the program, the fields, and the write-token id. There is no shared `STEP_UP_SECRET` and no second stamp. A production identity-provider token names the person and the authentication event. The approval id stays on the gateway's pending record.
+
+### What the step-up example does
+
+Start the lab, then run `./examples/step-up-record/run.sh`. The script writes `BIND_STEP_UP=1` and `STEP_UP_SECRET=lab-step-up-secret` into `conf/demo/gateway.env`. It starts one extra container, `syndic-mock-stepup-1`, from `examples/step-up-record/compose.yml`. That container is a small HTTP stand-in on port 8791. It is not part of the default compose file. `docker compose ps` after bootstrap does not list it, because bootstrap never starts it.
+
+The first `record_invoice` still returns pending. The client then asks the mock for a stamp that names Alice and that approval id. The mock signs a short-lived HMAC token with `sub`, `approval_id`, `acr` `step-up`, and `amr` containing `mfa`. Those are the two claims RFC 9470 expects on the later token. The approving call has to carry that stamp as `step_up_token`. The gateway checks the person and the approval id, then takes the approval, mints the Vault role, inserts the row, and revokes the role.
+
+The same script then tries three refusals. Approve with no stamp is refused. A stamp that names Bob is refused. A stamp for a different approval id is refused. The write token is still single use.
+
+A pass prints `RESULT allow invoice recorded with step-up`, then `RESULT refused approve without step-up ok`, then `RESULT refused step-up for another person or approval ok`, then `PASS`. That terminal output is the pass or fail of the script. The lasting record is the audit file, described below. The Record screen will not show it. Record still posts Approve without a stamp, and after the script restores the lab that Approve still writes the row.
+
+When the script ends, it puts `gateway.env` back, removes `syndic-mock-stepup-1`, and restarts the gateway and the web process. That is why `syndic-mock-stepup-1` is not in Docker after `PASS`. The container existed only while the example was running. Leaving it up would leave a lab stamp issuer beside a gateway that no longer requires the stamp. `docker compose ps` after the run lists the usual lab containers only: gateway, web, planner, publish, SPIRE, Vault, Postgres, and OpenFGA.
+
+This example does not prove Entra Conditional Access or a person at a second device. The stamp is a lab stand-in with a shared secret. The agent can ask the stand-in for a stamp. The gateway also skips the RFC 9470 challenge: it does not return `insufficient_user_authentication`, and it does not send the client back to the identity provider. The lab only shows the hook: Approve waits for a stamp that names this person and this approval id, with `acr` and `amr`.
+
+While the step-up script is running, `docker compose ps` lists `syndic-mock-stepup-1` beside the usual lab containers. That is the only moment the container exists. After `PASS`, look at Docker again: the mock is gone, `conf/demo/gateway.env` has no `BIND_STEP_UP`, and Ask and Record are back on the default path.
+
+### Where the trace is, besides the scripts
+
+The scripts print `RESULT` and `PASS`. Those lines leave with the terminal scrollback. The lasting record is the gateway audit file, `.state/audit.jsonl` on the laptop, which is `/opt/app/state/audit.jsonl` inside the gateway. Every allowed tool call and every refusal appends one signed JSON line. `./scripts/bootstrap.sh` deletes `.state/`, so a new bootstrap starts a new file and the line numbers start again.
+
+The Ask sheet, the Record card, and the Decisions tab do not list these labs. The example clients call the gateway from inside the web container. They do not go through the page. Decisions shows `.state/decisions.jsonl`, the screen's own copy of each Ask question. The DPoP and step-up clients never write that file. `list_decisions` can read the gateway audit, and the Decisions tab still draws the screen file.
+
+While the lab is up, `docker compose logs gateway` also prints the refusals: `exchange refused: DPoP proof is required`, `block: DPoP proof key does not match the token`, `block: step-up token is required`, and the matching person and approval refusals. After `./scripts/down.sh` those container logs are gone. The audit file stays on disk until the next bootstrap.
+
+To list only the DPoP and step-up lines:
+
+```bash
+python3 - <<'PY'
+import json
+from pathlib import Path
+for i, line in enumerate(Path(".state/audit.jsonl").read_text().splitlines(), 1):
+    rec = json.loads(line)
+    hops = [h.get("hop") for h in rec.get("hops") or []]
+    blob = json.dumps(rec).lower()
+    if "dpop" in blob or "step-up" in blob or "dpop" in hops or "step-up" in hops:
+        print(i, rec.get("tool"), rec.get("decision"), rec.get("reason") or rec.get("authorization"), hops)
+PY
+```
+
+On 28 Dec 2026 this laptop ran bootstrap, then the zero-secret example, then DPoP, then step-up. The filter printed six lines:
+
+| Line | Tool | Decision | What it is |
+|------|------|----------|------------|
+| 6 | `console` | block | DPoP exchange with no proof. Last hop `dpop` deny, `DPoP proof is required` |
+| 7 | empty | block | Bound token with a proof from a different key. `DPoP proof key does not match the token` |
+| 9 | `record_invoice` | allow | Approve with a matching stamp. Hop `step-up` allow. Invoice 4733 written |
+| 11 | `record_invoice` | block | Approve with no stamp. `step-up token is required` |
+| 14 | `record_invoice` | block | Stamp named Bob. `step-up token does not name this person` |
+| 15 | `record_invoice` | block | Stamp for a different approval id. `step-up token does not bind this approval` |
+
+The successful DPoP read is the `match_invoice` allow just before line 6, invoice 4411. That line has no `dpop` hop. The DPoP check ran at the MCP door, before the tool, and a successful tool line keeps the usual hops: OpenFGA, SPIRE, Vault, ledger, rule. The filter above skips that allow, because the line itself does not say DPoP.
+
+The pending `record_invoice` lines just before each step-up Approve also stay off that filter. The first write waits. Step-up is checked only on the approving call, so a pending line has an `approval` hop and no `step-up` hop.
+
+A successful DPoP exchange writes no audit line. The gateway prints `exchanged sub=alice …` on its log. The two DPoP refusals are the audit lines that name the binding. A successful step-up Approve does write the `step-up` allow hop onto the `record_invoice` line.
